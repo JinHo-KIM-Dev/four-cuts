@@ -33,6 +33,56 @@ button {
   font-weight: bold;
 }
 
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 고르기 화면의 사진 목록: 두 줄로 나란히 놓는다. */
+#photoList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.photo {
+  position: relative; /* 번호를 사진 안쪽 구석에 놓기 위한 기준 */
+  margin: 0;
+  padding: 4px;
+}
+
+.photo.picked {
+  background: var(--main);
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover; /* 찌그러뜨리지 않고, 넘치는 부분을 잘라 칸을 채운다. */
+  border-radius: 8px;
+}
+
+.photo:not(.picked) img {
+  opacity: 0.5;
+}
+
+.number {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 28px;
+  line-height: 28px;
+  border-radius: 50%;
+  background: var(--main);
+  font-weight: bold;
+}
+
+/* 고르지 않은 사진은 번호가 비어 있으므로 동그라미도 숨긴다. */
+.number:empty {
+  display: none;
+}
+
 /* 아직 만들지 않은 기능의 자리. 기능이 들어가면 지운다. */
 .placeholder {
   padding: 80px 16px;
