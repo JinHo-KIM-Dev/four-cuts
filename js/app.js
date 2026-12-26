@@ -6,6 +6,8 @@ const work = {
   method: null,    // 사진을 넣는 방법: camera(촬영) 또는 album(기존 사진)
   photos: [],      // 가지고 있는 사진 파일들
   picked: [],      // 고른 순서. photos의 몇 번째 사진인지 적는다. 컴퓨터는 0부터 세므로 [2, 0]은 3번째, 1번째 사진
+  columns: "1",    // 배치. 한 줄에 놓을 칸 수: "1"(세로 4칸) 또는 "2"(2×2칸)
+  color: "#ffd1dc", // 프레임 색
 };
 
 const PICK_COUNT = 4; // 네 컷이므로 4장
@@ -13,6 +15,11 @@ const PICK_COUNT = 4; // 네 컷이므로 4장
 const photoList = document.getElementById("photoList");
 const photoInput = document.getElementById("photoInput");
 const pickMessage = document.getElementById("pickMessage");
+const preview = document.getElementById("preview");
+const editMessage = document.getElementById("editMessage");
+
+let pictures = []; // 고른 사진 4장을 그릴 수 있게 펼쳐 둔 것. 색을 바꿀 때마다 파일을 다시 열지 않으려고 둔다.
+let wantedPhotos = []; // 가장 최근에 펼쳐 달라고 한 사진 파일들
 
 function showScreen(name) {
   document.getElementById(work.screen + "Screen").hidden = true;
@@ -88,17 +95,25 @@ function togglePick(index) {
   showPicks();
 }
 
-// 형식 이름을 따지지 않고 실제로 열어 본다. 열리면 화면에도 보이고, 네 컷에도 그릴 수 있다.
-async function canOpen(file) {
+// 사진 파일을 그릴 수 있는 그림으로 펼친다. 열 수 없으면 오류가 나고, 부른 쪽에서 안내한다.
+async function openPicture(file) {
   const image = new Image();
   image.src = URL.createObjectURL(file);
   try {
     await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}
+
+// 형식 이름을 따지지 않고 실제로 열어 본다. 열리면 화면에도 보이고, 네 컷에도 그릴 수 있다.
+async function canOpen(file) {
+  try {
+    await openPicture(file);
     return true;
   } catch {
     return false; // 사진이 아니거나, 깨졌거나, 이 브라우저가 모르는 형식. addFiles가 안내문을 보여 준다.
-  } finally {
-    URL.revokeObjectURL(image.src);
   }
 }
 
@@ -127,11 +142,50 @@ async function addFiles(files) {
   showPhotos();
 }
 
+// 고른 사진 4장을 펼친 뒤 꾸미기 화면에 네 컷을 그린다.
+async function openEdit() {
+  showScreen("edit");
+  const photos = work.picked.map((index) => work.photos[index]);
+  wantedPhotos = photos;
+  pictures = [];
+  preview.hidden = true; // 준비되는 동안 앞에 그린 그림이 보이지 않게 한다.
+  document.getElementById("saveButton").disabled = true;
+  editMessage.textContent = "사진을 준비하고 있어요…";
+  try {
+    const opened = await Promise.all(photos.map(openPicture)); // 4장을 동시에 펼치고 모두 끝나기를 기다린다.
+    // 기다리는 사이에 돌아가서 다른 사진을 골랐다면, 늦게 도착한 이 사진들은 버린다.
+    if (wantedPhotos !== photos) return;
+    pictures = opened;
+    preview.hidden = false;
+    document.getElementById("saveButton").disabled = false;
+    editMessage.textContent = "";
+    showEdit();
+  } catch {
+    // 고른 뒤에 원래 파일을 지우거나 옮기면 여기로 온다.
+    if (wantedPhotos === photos) editMessage.textContent = "사진을 불러오지 못했어요. 이전으로 가서 다시 골라 주세요.";
+  }
+}
+
+// 주문서대로 미리보기를 그리고, 고른 버튼을 표시한다.
+function showEdit() {
+  for (const button of document.querySelectorAll("[data-option]")) {
+    button.setAttribute("aria-pressed", work[button.dataset.option] === button.dataset.value);
+  }
+  // 사진이 아직 준비되지 않았으면 그리지 않는다. 준비가 끝나면 openEdit가 다시 부른다.
+  if (pictures.length === PICK_COUNT) drawFourCut(preview, pictures, Number(work.columns), work.color);
+}
+
+// 꾸미기 버튼은 모두 이 함수를 쓴다. 예: setOption("color", "#cfe8fc")
+function setOption(name, value) {
+  work[name] = value;
+  showEdit();
+}
+
 // 버튼과 할 일을 연결한다. 연결만 해 두면, 버튼이 눌릴 때 브라우저가 함수를 불러 준다.
 document.getElementById("cameraButton").addEventListener("click", () => startWith("camera"));
 document.getElementById("albumButton").addEventListener("click", () => startWith("album"));
 document.getElementById("cameraNextButton").addEventListener("click", () => showScreen("pick"));
-document.getElementById("pickNextButton").addEventListener("click", () => showScreen("edit"));
+document.getElementById("pickNextButton").addEventListener("click", openEdit);
 document.getElementById("saveButton").addEventListener("click", () => showScreen("save"));
 document.getElementById("addButton").addEventListener("click", () => photoInput.click());
 // 파일 고르기 창에서 사진을 정하면 브라우저가 change 신호를 보낸다.
@@ -141,6 +195,9 @@ photoInput.addEventListener("change", () => {
   photoInput.value = "";
   addFiles(files);
 });
+for (const button of document.querySelectorAll("[data-option]")) {
+  button.addEventListener("click", () => setOption(button.dataset.option, button.dataset.value));
+}
 for (const button of document.querySelectorAll(".backButton")) {
   button.addEventListener("click", goBack);
 }

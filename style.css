@@ -83,6 +83,37 @@ button:disabled {
   display: none;
 }
 
+/* 도화지는 저장할 크기로 크게 그리고, 화면에서만 줄여서 보여 준다. */
+#preview {
+  max-width: 100%;
+  max-height: 60vh; /* 세로로 긴 배치에서도 아래 버튼이 함께 보이게 한다. */
+  border: 1px solid var(--line);
+}
+
+h2 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+
+/* 꾸미기 선택 버튼을 한 줄에 같은 너비로 놓는다. */
+.choices {
+  display: flex;
+  gap: 8px;
+}
+
+.choices button {
+  flex: 1;
+  margin: 0;
+  padding: 12px 4px;
+  font-size: 14px;
+  word-break: keep-all; /* 단어 중간이 아니라 띄어쓰기에서 줄을 바꾼다. */
+}
+
+/* 지금 고른 버튼에 진한 테두리를 두른다. */
+.choices button[aria-pressed="true"] {
+  outline: 3px solid var(--text);
+}
+
 /* 아직 만들지 않은 기능의 자리. 기능이 들어가면 지운다. */
 .placeholder {
   padding: 80px 16px;
