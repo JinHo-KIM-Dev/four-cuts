@@ -1,0 +1,41 @@
+/* 색을 바꾸고 싶으면 여기만 고치면 된다. */
+:root {
+  --background: #fff7f9;
+  --text: #4a3b40;
+  --main: #ffc9d7;
+  --line: #e8cfd6;
+}
+
+body {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  background: var(--background);
+  color: var(--text);
+  font-family: sans-serif;
+  text-align: center;
+}
+
+button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.mainButton {
+  background: var(--main);
+  font-weight: bold;
+}
+
+/* 아직 만들지 않은 기능의 자리. 기능이 들어가면 지운다. */
+.placeholder {
+  padding: 80px 16px;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+}
