@@ -1,0 +1,18 @@
+# Claude Code 개인 설정
+.claude/settings.local.json
+
+# 비밀 값
+.env
+*.pem
+mosquitto/config/passwd
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 공개하지 않고 내 PC에만 두는 문서 (공개 범위: 프로그램 파일만)
+docs/
+.claude/
+CLAUDE.md
+README.md
