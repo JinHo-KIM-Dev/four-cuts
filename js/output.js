@@ -6,6 +6,9 @@ const CELL_HEIGHT = 645; // 가로 4 : 세로 3
 const GAP = 40;
 const STICKER_SIZE = 220; // 스티커의 처음 크기(1배)
 
+const VIDEO_SECONDS = 15;     // 완성된 영상의 길이(초). 녹화 10초를 이 시간에 맞춰 느리게 재생한다.
+const VIDEO_LONG_SIDE = 1280; // 완성된 영상의 긴 쪽 길이(픽셀)
+
 // 뽀샤시 느낌을 바꾸는 숫자 3개
 const SOFT_SHRINK = 10;  // 클수록 더 흐릿한 사진을 겹친다.
 const SOFT_BLUR = 0.35;  // 0~1. 클수록 피부와 윤곽이 부드러워진다.
@@ -16,17 +19,33 @@ const smallCanvas = document.createElement("canvas");
 smallCanvas.width = CELL_WIDTH / SOFT_SHRINK;
 smallCanvas.height = CELL_HEIGHT / SOFT_SHRINK;
 
-// pictures: 그릴 사진 4장, columns: 한 줄에 놓을 칸 수(1이면 세로 4칸, 2면 2×2), color: 프레임 색, filter: none/gray/soft
-// stickers: 스티커 목록. x와 y는 0~1 사이의 비율이라 도화지 크기가 달라도 같은 자리에 붙는다. size는 처음 크기의 몇 배인지다.
-function drawFourCut(canvas, pictures, columns, color, filter, stickers) {
-  const rows = pictures.length / columns;
-  // 도화지 크기를 정하면 앞에 그린 그림은 저절로 지워진다.
-  canvas.width = columns * CELL_WIDTH + (columns + 1) * GAP;
-  canvas.height = rows * CELL_HEIGHT + (rows + 1) * GAP;
+function fourCutSize(columns) {
+  const rows = 4 / columns;
+  return { width: columns * CELL_WIDTH + (columns + 1) * GAP, height: rows * CELL_HEIGHT + (rows + 1) * GAP };
+}
+
+// 미리보기, 사진, 영상을 모두 이 함수로 그린다. 그래서 셋의 모양이 같다.
+// pictures: 그릴 사진 4장 또는 재생 중인 영상 4개. 영상이면 지금 장면이 그려진다.
+// look: 꾸민 모습. columns(한 줄에 놓을 칸 수: 1이면 세로 4칸, 2면 2×2), color(프레임 색), filter(none/gray/soft), stickers
+//       스티커의 x와 y는 0~1 사이의 비율이라 도화지 크기가 달라도 같은 자리에 붙는다. size는 처음 크기의 몇 배인지다.
+// scale: 도화지를 줄이는 비율, mirrored: 칸마다 좌우를 뒤집을지
+function drawFourCut(canvas, pictures, look, scale = 1, mirrored = false) {
+  const { columns, color, filter, stickers } = look;
+  const full = fourCutSize(columns);
+  // 영상 형식은 가로세로가 짝수여야 해서 짝수로 맞춘다.
+  const width = Math.round((full.width * scale) / 2) * 2;
+  const height = Math.round((full.height * scale) / 2) * 2;
+  // 녹화하는 도화지의 크기를 매 장면 다시 정하면 느려지므로 달라졌을 때만 정한다.
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
 
   const pen = canvas.getContext("2d");
+  // 아래에서는 항상 원래 크기의 숫자로 그린다. 줄이는 일은 이 설정이 대신한다.
+  pen.setTransform(width / full.width, 0, 0, height / full.height, 0, 0);
   pen.fillStyle = color;
-  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.fillRect(0, 0, full.width, full.height); // 앞에 그린 그림을 모두 덮는다.
 
   pictures.forEach((picture, index) => {
     // 왼쪽에서 오른쪽으로, 한 줄이 차면 아래 줄로 내려간다.
@@ -34,15 +53,26 @@ function drawFourCut(canvas, pictures, columns, color, filter, stickers) {
     const y = GAP + Math.floor(index / columns) * (CELL_HEIGHT + GAP);
 
     // 사진과 칸의 비율이 달라도 찌그러지지 않도록, 사진 가운데에서 칸과 같은 비율만큼 잘라 쓴다.
-    const scale = Math.min(picture.naturalWidth / CELL_WIDTH, picture.naturalHeight / CELL_HEIGHT);
-    const cutWidth = CELL_WIDTH * scale;
-    const cutHeight = CELL_HEIGHT * scale;
-    const cutX = (picture.naturalWidth - cutWidth) / 2;
-    const cutY = (picture.naturalHeight - cutHeight) / 2;
+    // 원래 크기는 영상이면 videoWidth, 사진이면 naturalWidth에 들어 있다.
+    const pictureWidth = picture.videoWidth ?? picture.naturalWidth;
+    const pictureHeight = picture.videoHeight ?? picture.naturalHeight;
+    const cutScale = Math.min(pictureWidth / CELL_WIDTH, pictureHeight / CELL_HEIGHT);
+    const cutWidth = CELL_WIDTH * cutScale;
+    const cutHeight = CELL_HEIGHT * cutScale;
+    const cutX = (pictureWidth - cutWidth) / 2;
+    const cutY = (pictureHeight - cutHeight) / 2;
+
+    pen.save();
+    if (mirrored) {
+      // 이 칸의 세로 가운데 선을 기준으로 좌우를 뒤집는다.
+      pen.translate(2 * x + CELL_WIDTH, 0);
+      pen.scale(-1, 1);
+    }
     pen.drawImage(picture, cutX, cutY, cutWidth, cutHeight, x, y, CELL_WIDTH, CELL_HEIGHT);
 
     if (filter === "gray") coverGray(pen, x, y);
     if (filter === "soft") coverSoft(pen, picture, cutX, cutY, cutWidth, cutHeight, x, y);
+    pen.restore(); // 뒤집은 설정이 다음 칸과 스티커에 남지 않게 되돌린다.
   });
 
   // 사진과 필터를 모두 그린 뒤에 붙여야 스티커가 맨 위에 오고, 필터의 영향도 받지 않는다.
@@ -54,7 +84,7 @@ function drawFourCut(canvas, pictures, columns, color, filter, stickers) {
     // 스티커 높이가 달라진다. 그래서 그려질 이모지의 위쪽과 아래쪽 길이를 직접 재서 가운데를 맞춘다.
     const size = pen.measureText(sticker.emoji);
     const down = (size.actualBoundingBoxAscent - size.actualBoundingBoxDescent) / 2;
-    pen.fillText(sticker.emoji, sticker.x * canvas.width, sticker.y * canvas.height + down);
+    pen.fillText(sticker.emoji, sticker.x * full.width, sticker.y * full.height + down);
   }
 }
 
@@ -91,14 +121,72 @@ function coverSoft(pen, picture, cutX, cutY, cutWidth, cutHeight, x, y) {
 }
 
 // 저장할 사진 파일을 만든다. 미리보기와 같은 drawFourCut을 쓰므로 결과가 미리보기와 같다.
-async function makePhoto(pictures, columns, color, filter, stickers) {
+async function makePhoto(pictures, look) {
   const canvas = document.createElement("canvas"); // 화면에 보이지 않는 새 도화지. 고른 스티커의 점선이 없다.
-  drawFourCut(canvas, pictures, columns, color, filter, stickers);
+  drawFourCut(canvas, pictures, look);
   // toBlob은 압축이 끝나면 resolve를 불러 준다. 그때까지 await로 기다린다. 0.92는 JPG 화질(0~1)이다.
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
   // 메모리가 부족하면 오류 대신 빈 값(null)이 온다. 그대로 두면 빈 파일이 되므로 직접 오류를 낸다.
   if (blob === null) throw new Error("사진 파일을 만들지 못함");
   return new File([blob], "four-cuts-" + timeName() + ".jpg", { type: "image/jpeg" });
+}
+
+// 녹화 4개를 느리게 동시에 재생하면서 네 컷을 계속 그리고, 그 도화지를 녹화해 영상 파일을 만든다.
+// 15초짜리 영상이라 만드는 데도 15초가 조금 넘게 걸린다.
+// box: 만드는 모습을 보여 줄 자리. 아래 두 함수는 app.js가 넘겨준 것이다.
+// shouldStop()은 장면마다 불러서 그만둘지 물어보고, showProgress(퍼센트)로 진행 상태를 알린다. 그만두면 null을 돌려준다.
+async function makeVideo(box, clips, mirrored, look, shouldStop, showProgress) {
+  const canvas = document.createElement("canvas");
+  const videos = clips.map(() => document.createElement("video"));
+  let stream = null;
+  box.replaceChildren(canvas, ...videos);
+  try {
+    await Promise.all(videos.map((video, index) => loadClip(video, clips[index])));
+    for (const video of videos) video.playbackRate = COUNT_SECONDS / VIDEO_SECONDS; // 10초를 15초에 걸쳐 재생한다.
+    await Promise.all(videos.map((video) => video.play()));
+
+    const full = fourCutSize(look.columns);
+    const scale = VIDEO_LONG_SIDE / Math.max(full.width, full.height);
+    drawFourCut(canvas, videos, look, scale, mirrored);
+    stream = canvas.captureStream(30); // 도화지의 움직임을 1초에 30장까지 내보낸다.
+    const finish = startClip(stream);  // 카메라를 녹화할 때와 같은 함수(camera.js)
+    const startedAt = performance.now();
+    let seconds = 0;
+    while (seconds < VIDEO_SECONDS) {
+      // 화면이 새로 그려질 때마다 브라우저가 알려 준다. 그때마다 도화지를 다시 그리면 움직이는 그림이 된다.
+      await new Promise(requestAnimationFrame);
+      if (shouldStop()) return null;
+      drawFourCut(canvas, videos, look, scale, mirrored);
+      seconds = (performance.now() - startedAt) / 1000;
+      showProgress(Math.min(100, Math.round((seconds / VIDEO_SECONDS) * 100)));
+    }
+    const blob = await finish();
+    if (blob === null) throw new Error("영상 파일을 만들지 못함");
+    const type = blob.type.split(";")[0]; // "video/mp4;codecs=..."에서 앞부분만 쓴다.
+    return new File([blob], "four-cuts-" + timeName() + (type === "video/mp4" ? ".mp4" : ".webm"), { type });
+  } finally {
+    // 다 만들었든, 멈췄든, 실패했든 재생과 녹화를 끝내고 메모리를 비운다.
+    for (const video of videos) {
+      video.pause();
+      URL.revokeObjectURL(video.src);
+    }
+    stream?.getTracks().forEach((track) => track.stop());
+    canvas.remove();
+    for (const video of videos) video.remove();
+  }
+}
+
+// 녹화 파일을 재생할 수 있게 준비하고, 첫 장면이 나올 때까지 기다린다.
+function loadClip(video, clip) {
+  return new Promise((done, fail) => {
+    video.muted = true;       // 소리가 없다고 알려야 휴대폰이 저절로 재생하는 것을 허락한다.
+    video.playsInline = true; // 아이폰에서 전체 화면으로 커지지 않게 한다.
+    video.preload = "auto";
+    video.addEventListener("loadeddata", done, { once: true });
+    video.addEventListener("error", () => fail(new Error("녹화를 열지 못함")), { once: true });
+    video.src = URL.createObjectURL(clip);
+    video.load();
+  });
 }
 
 // 파일 이름이 겹치지 않게 지금 시각을 붙인다. 예: 20261227-153045

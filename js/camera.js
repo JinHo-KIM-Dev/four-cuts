@@ -113,12 +113,14 @@ function startClip(stream) {
 }
 
 // 10초씩 세며 6장을 찍고, 사진(photos)과 영상(clips)을 돌려준다. 같은 컷의 사진과 영상은 번호가 같다.
+// 사진은 이미 거울처럼 뒤집었지만 영상은 뒤집지 않은 상태라, 뒤집어야 하는지(mirrored)도 함께 돌려준다.
 // 영상을 하나라도 만들지 못하면 clips는 빈 목록이다. 도중에 카메라가 꺼지면 null을 돌려준다.
 // 아래 두 함수는 app.js가 넘겨준 것이다. 때가 되면 불러서 화면을 바꾸게 한다.
 // showCount(몇 번째 컷, 남은 초)는 1초마다, showShot()은 찍는 순간마다 부른다.
 async function shootSix(video, showCount, showShot) {
   prepareSound(); // await가 없다. 소리 파일을 받는 동안 촬영 시작이 늦어지지 않게 한다.
   const stream = video.srcObject;
+  const mirrored = isMirrored(stream);
   const screenLock = await keepScreenOn();
   const photos = [];
   const clips = [];
@@ -133,7 +135,7 @@ async function shootSix(video, showCount, showShot) {
       }
       if (!stream.active) return null;
       // 사진 찍기, 녹화 끝내기, 번쩍임을 함께 시작하고 모두 끝나기를 기다린다.
-      const photoMaking = takePhoto(video, isMirrored(stream));
+      const photoMaking = takePhoto(video, mirrored);
       const clipMaking = finishClip();
       playShutter();
       showShot();
@@ -142,7 +144,7 @@ async function shootSix(video, showCount, showShot) {
       clips.push(clip);
     }
     // 네 컷 영상은 4칸이 모두 움직여야 하므로, 하나라도 빠졌으면 영상 없이 사진만 쓴다.
-    return { photos, clips: clips.includes(null) ? [] : clips };
+    return { photos, clips: clips.includes(null) ? [] : clips, mirrored };
   } finally {
     // 다 찍었든 중간에 멈췄든 마지막에 꼭 실행된다. ?.는 "있을 때만"이라는 뜻이다(지원하지 않는 기기에서는 null).
     screenLock?.release();

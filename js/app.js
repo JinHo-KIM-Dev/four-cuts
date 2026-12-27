@@ -6,6 +6,7 @@ const work = {
   method: null,    // 사진을 넣는 방법: camera(촬영) 또는 album(기존 사진)
   photos: [],      // 가지고 있는 사진 파일들
   clips: [],       // 촬영할 때 함께 녹화한 영상들. photos와 번호가 같다. 기존 사진이거나 녹화가 안 되면 비어 있다.
+  mirrored: false, // 녹화한 영상을 거울처럼 뒤집어야 하는지. 사진은 찍을 때 이미 뒤집었다.
   picked: [],      // 고른 순서. photos의 몇 번째 사진인지 적는다. 컴퓨터는 0부터 세므로 [2, 0]은 3번째, 1번째 사진
   columns: "1",    // 배치. 한 줄에 놓을 칸 수: "1"(세로 4칸) 또는 "2"(2×2칸)
   color: "#ffd1dc", // 프레임 색
@@ -30,6 +31,9 @@ const editMessage = document.getElementById("editMessage");
 const stickerSize = document.getElementById("stickerSize");
 const saveMessage = document.getElementById("saveMessage");
 const photoButton = document.getElementById("photoButton");
+const videoMessage = document.getElementById("videoMessage");
+const videoButton = document.getElementById("videoButton");
+const remakeButton = document.getElementById("remakeButton");
 
 let cameraCount = 0; // 카메라를 켜거나 끈 횟수. 늦게 켜진 카메라를 구별하는 데 쓴다.
 let lastCamera = null; // 마지막으로 켜려고 한 카메라. "카메라 다시 켜기"에서 쓴다.
@@ -40,9 +44,13 @@ let selectedSticker = null; // 지금 고른 스티커. 없으면 null
 let grab = null; // 끄는 중일 때, 손가락과 스티커 중심 사이의 거리. 끌지 않으면 null
 let photoFile = null; // 완성된 사진 파일
 let saveCount = 0; // "저장하기"를 누른 횟수. 늦게 끝난 예전 사진을 구별하는 데 쓴다.
+let videoFile = null; // 완성된 영상 파일
+let videoCount = 0; // 영상 만들기를 시작하거나 멈춘 횟수
+let isMakingVideo = false; // 영상을 만드는 중인지
 
 function showScreen(name) {
   if (work.screen === "camera") turnOffCamera(); // 촬영 화면을 떠날 때는 어디로 가든 카메라를 끈다.
+  if (work.screen === "save") stopVideo(); // 받기 화면을 떠나면 만들던 영상을 멈춘다.
   document.getElementById(work.screen + "Screen").hidden = true;
   document.getElementById(name + "Screen").hidden = false;
   work.screen = name;
@@ -169,6 +177,7 @@ async function startShooting() {
     }
     work.photos = result.photos;
     work.clips = result.clips;
+    work.mirrored = result.mirrored;
     pickMessage.textContent = work.clips.length === SHOT_COUNT
       ? "사진 " + SHOT_COUNT + "장과 영상 " + SHOT_COUNT + "개를 담았어요. 사진을 고르면 같은 컷의 영상도 함께 골라져요."
       : "사진 " + SHOT_COUNT + "장을 담았어요. 영상은 만들지 못해서 사진만 저장할 수 있어요.";
@@ -326,8 +335,13 @@ function showEdit() {
   stickerSize.value = selectedSticker === null ? 1 : selectedSticker.size;
   // 사진이 아직 준비되지 않았으면 그리지 않는다. 준비가 끝나면 openEdit가 다시 부른다.
   if (pictures.length !== PICK_COUNT) return;
-  drawFourCut(preview, pictures, Number(work.columns), work.color, work.filter, work.stickers);
+  drawFourCut(preview, pictures, currentLook());
   if (selectedSticker !== null) drawSelection();
+}
+
+// 그림 담당에게 넘겨줄, 지금 꾸민 모습
+function currentLook() {
+  return { columns: Number(work.columns), color: work.color, filter: work.filter, stickers: work.stickers };
 }
 
 // 고른 스티커에 점선 테두리를 두른다. 저장할 사진에는 들어가면 안 되므로 drawFourCut 밖에서 미리보기에만 그린다.
@@ -412,15 +426,26 @@ function endDrag(event) {
   if (event.isPrimary) grab = null;
 }
 
-// "저장하기"를 누르면 받기 화면을 열고 사진 파일을 만든다.
+// "저장하기"를 누르면 받기 화면을 열고 사진과 영상을 차례로 만든다.
+// 사진을 먼저 만들기 때문에, 영상을 만드는 동안에도 사진을 받을 수 있고 영상이 실패해도 사진은 남는다.
 async function startSaving() {
   showScreen("save");
   saveCount++;
   const myCount = saveCount;
+  document.getElementById("videoPart").hidden = work.method !== "camera"; // 기존 사진에는 영상이 없다.
+  videoButton.hidden = true;
+  remakeButton.hidden = true;
+  videoMessage.textContent = "";
+  await preparePhoto(myCount);
+  // 사진을 만드는 사이에 다른 화면으로 갔다면 영상은 만들지 않는다.
+  if (myCount === saveCount && work.screen === "save" && work.method === "camera") prepareVideo();
+}
+
+async function preparePhoto(myCount) {
   photoButton.hidden = true;
   saveMessage.textContent = "사진을 만드는 중이에요…";
   try {
-    const file = await makePhoto(pictures, Number(work.columns), work.color, work.filter, work.stickers);
+    const file = await makePhoto(pictures, currentLook());
     // 만드는 사이에 돌아가서 고치고 다시 저장했다면, 이 사진은 예전 모습이므로 버린다.
     if (myCount !== saveCount) return;
     photoFile = file;
@@ -431,14 +456,51 @@ async function startSaving() {
   }
 }
 
+// 고른 사진과 같은 번호의 녹화로 영상을 만든다. "영상 다시 만들기"도 이 함수를 부른다.
+async function prepareVideo() {
+  videoButton.hidden = true;
+  remakeButton.hidden = true;
+  // 녹화가 없거나 이 브라우저가 영상을 만들지 못하면, 15초를 기다리게 하지 않고 바로 알려 준다.
+  if (work.clips.length === 0 || chooseClipFormat() === undefined) {
+    videoMessage.textContent = "이 기기에서는 영상을 만들 수 없어요. 사진은 받을 수 있어요.";
+    return;
+  }
+  videoCount++;
+  const myCount = videoCount;
+  isMakingVideo = true;
+  videoMessage.textContent = "영상을 만드는 중이에요… 화면을 켜 두세요.";
+  try {
+    const clips = work.picked.map((index) => work.clips[index]);
+    const file = await makeVideo(document.getElementById("videoBox"), clips, work.mirrored, currentLook(),
+      () => myCount !== videoCount,
+      (percent) => { videoMessage.textContent = "영상을 만드는 중이에요… " + percent + "% 화면을 켜 두세요."; });
+    if (myCount !== videoCount) return; // 도중에 stopVideo로 멈췄다.
+    videoFile = file;
+    videoButton.hidden = false;
+    videoMessage.textContent = "영상이 준비됐어요!";
+  } catch {
+    if (myCount !== videoCount) return;
+    remakeButton.hidden = false;
+    videoMessage.textContent = "영상을 만들지 못했어요. 다시 만들거나 사진만 받을 수 있어요.";
+  }
+  isMakingVideo = false;
+}
+
+// 번호를 바꾸면 만들고 있던 makeVideo가 다음 장면에서 스스로 멈춘다.
+function stopVideo() {
+  videoCount++;
+  isMakingVideo = false;
+}
+
 // 준비가 끝난 뒤 버튼을 따로 누르게 하는 이유: 아이폰은 버튼을 누른 직후에만 공유 메뉴를 열어 준다.
-async function givePhoto() {
-  photoButton.disabled = true; // 공유 메뉴가 열려 있는 동안 또 누르지 못하게 한다.
-  const result = await giveFile(photoFile);
-  photoButton.disabled = false;
-  if (result === "shared") saveMessage.textContent = "공유 메뉴를 마쳤어요. 사진 앱에 저장했다면 사진 앱에서 볼 수 있어요.";
-  if (result === "canceled") saveMessage.textContent = "아직 저장하지 않았어요. 다시 누르면 받을 수 있어요.";
-  if (result === "downloaded") saveMessage.textContent = "사진을 내려받았어요. 다운로드 폴더를 확인해 주세요.";
+// name은 안내문에 넣을 이름("사진" 또는 "영상")이다.
+async function give(file, button, message, name) {
+  button.disabled = true; // 공유 메뉴가 열려 있는 동안 또 누르지 못하게 한다.
+  const result = await giveFile(file);
+  button.disabled = false;
+  if (result === "shared") message.textContent = "공유 메뉴를 마쳤어요. 사진 앱에 저장했다면 사진 앱에서 볼 수 있어요.";
+  if (result === "canceled") message.textContent = "아직 저장하지 않았어요. 다시 누르면 받을 수 있어요.";
+  if (result === "downloaded") message.textContent = name + "을 내려받았어요. 다운로드 폴더를 확인해 주세요.";
 }
 
 // 버튼과 할 일을 연결한다. 연결만 해 두면, 버튼이 눌릴 때 브라우저가 함수를 불러 준다.
@@ -452,11 +514,19 @@ retryButton.addEventListener("click", () => startCamera(lastCamera));
 // 그동안은 카메라 장면이 멈춰서 같은 그림만 찍히므로, 찍는 중이었다면 멈추고 안내한다.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && isShooting) interruptCamera();
+  // 화면이 가려지면 그리기도 멈춰서 영상이 끊긴다. 그래서 만들기를 멈추고 다시 만들 수 있게 한다.
+  if (document.hidden && isMakingVideo) {
+    stopVideo();
+    remakeButton.hidden = false;
+    videoMessage.textContent = "화면을 벗어나서 영상 만들기를 멈췄어요.";
+  }
 });
 cameraVideo.addEventListener("loadeddata", allowShooting);
 document.getElementById("pickNextButton").addEventListener("click", openEdit);
 document.getElementById("saveButton").addEventListener("click", startSaving);
-photoButton.addEventListener("click", givePhoto);
+photoButton.addEventListener("click", () => give(photoFile, photoButton, saveMessage, "사진"));
+videoButton.addEventListener("click", () => give(videoFile, videoButton, videoMessage, "영상"));
+remakeButton.addEventListener("click", prepareVideo);
 document.getElementById("addButton").addEventListener("click", () => photoInput.click());
 // 파일 고르기 창에서 사진을 정하면 브라우저가 change 신호를 보낸다.
 photoInput.addEventListener("change", () => {
