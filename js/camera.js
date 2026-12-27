@@ -1,5 +1,5 @@
-// 촬영 기사: 카메라를 켜고 끄고, 10초씩 세며 사진 6장을 찍는다.
-// 사진을 찍을 때마다 그 앞의 10초를 영상으로도 녹화한다.
+// 촬영 기사: 카메라를 켜고 끄고, 10초씩 세며 사진 6장을 찍는다. 세는 도중에 바로 찍을 수도 있다.
+// 사진을 찍을 때마다 세기 시작한 때부터 찍을 때까지를 영상으로도 녹화한다.
 
 const SHOT_COUNT = 6;     // 찍을 사진 수
 const COUNT_SECONDS = 10; // 컷마다 세는 시간(초)
@@ -8,6 +8,7 @@ const SOUND_VOLUME = 0.8; // 촬영음 크기(0~1)
 
 const CLIP_BITS = 2500000; // 영상 1초에 쓰는 용량. 10초에 약 3MB로, 휴대폰에 무리를 주지 않으려는 크기다.
 
+let stopCount = () => {}; // 지금 세고 있는 카운트다운을 끝내는 함수. 컷마다 새로 바뀐다.
 let speaker = null;      // 소리를 내는 장치. prepareSound가 만든다.
 let shutterSound = null; // 틀 준비가 된 촬영음
 
@@ -49,6 +50,11 @@ async function chooseNextCamera(stream) {
 
 function wait(milliseconds) {
   return new Promise((done) => setTimeout(done, milliseconds));
+}
+
+// 남은 시간을 기다리지 않고 바로 찍는다. 둥근 버튼을 누르면 app.js가 부른다.
+function shootNow() {
+  stopCount();
 }
 
 // 소리를 낼 준비를 한다. 휴대폰은 버튼을 누른 직후에만 소리를 허락하므로, "촬영 시작"을 누르자마자 불러야 한다.
@@ -127,11 +133,17 @@ async function shootSix(video, showCount, showShot) {
   try {
     for (let shot = 1; shot <= SHOT_COUNT; shot++) {
       const finishClip = startClip(stream);
+      let pressed = false;
+      // 이 약속(Promise)은 stopCount를 부르는 순간 끝난다. 누르지 않으면 끝나지 않는다.
+      const press = new Promise((done) => {
+        stopCount = () => { pressed = true; done(); };
+      });
       for (let left = COUNT_SECONDS; left > 0; left--) {
         // "이전"을 눌렀거나 카메라 연결이 끊기면 stream이 꺼진다(active가 false). 그러면 더 찍지 않는다.
         if (!stream.active) return null;
         showCount(shot, left);
-        await wait(1000);
+        await Promise.race([wait(1000), press]); // 1초가 지나거나 버튼을 누르거나, 먼저 일어난 쪽에서 이어진다.
+        if (pressed) break; // 그만 세고 바로 찍으러 간다.
       }
       if (!stream.active) return null;
       // 사진 찍기, 녹화 끝내기, 번쩍임을 함께 시작하고 모두 끝나기를 기다린다.

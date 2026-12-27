@@ -14,7 +14,7 @@ const TEXT_COLOR = "#4a3b40";
 // 앞에서부터 그 기기에 있는 글꼴을 쓴다: 아이폰과 맥, 윈도, 리눅스, 그 밖의 기기
 const TEXT_FONT = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", sans-serif';
 
-const VIDEO_SECONDS = 15;     // 완성된 영상의 길이(초). 녹화 10초를 이 시간에 맞춰 느리게 재생한다.
+const VIDEO_SECONDS = 15;     // 완성된 영상의 길이(초). 녹화 10초를 이 시간에 맞춰 느리게 재생하고, 짧은 녹화는 반복한다.
 const VIDEO_LONG_SIDE = 1280; // 완성된 영상의 긴 쪽 길이(픽셀)
 
 // 뽀샤시 느낌을 바꾸는 숫자 3개
@@ -185,6 +185,13 @@ async function makeVideo(box, clips, mirrored, look, shouldStop, showProgress) {
   try {
     await Promise.all(videos.map((video, index) => loadClip(video, clips[index])));
     for (const video of videos) video.playbackRate = COUNT_SECONDS / VIDEO_SECONDS; // 10초를 15초에 걸쳐 재생한다.
+    let seconds = 0; // 영상을 만들기 시작한 뒤 지난 시간
+    for (const video of videos) {
+      // 바로 찍은 컷은 녹화가 짧아 먼저 끝난다. 끝까지 재생되면 브라우저가 ended 신호를 보내므로 처음부터 다시 튼다.
+      // 끝나기 1초 전부터는 다시 틀지 않는다. 10초를 다 채운 컷이 마지막 순간에 첫 장면으로 튀지 않게 하기 위해서다.
+      // video.loop를 쓰지 않는 이유도 같다. loop는 언제나 반복한다.
+      video.addEventListener("ended", () => { if (seconds < VIDEO_SECONDS - 1) video.play(); });
+    }
     await Promise.all(videos.map((video) => video.play()));
 
     const full = fourCutSize(look.columns, frameLines(look).length);
@@ -193,7 +200,6 @@ async function makeVideo(box, clips, mirrored, look, shouldStop, showProgress) {
     stream = canvas.captureStream(30); // 도화지의 움직임을 1초에 30장까지 내보낸다.
     const finish = startClip(stream);  // 카메라를 녹화할 때와 같은 함수(camera.js)
     const startedAt = performance.now();
-    let seconds = 0;
     while (seconds < VIDEO_SECONDS) {
       // 화면이 새로 그려질 때마다 브라우저가 알려 준다. 그때마다 도화지를 다시 그리면 움직이는 그림이 된다.
       await new Promise(requestAnimationFrame);

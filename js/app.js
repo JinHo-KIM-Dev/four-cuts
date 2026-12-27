@@ -31,6 +31,7 @@ const cameraVideo = document.getElementById("cameraVideo");
 const cameraMessage = document.getElementById("cameraMessage");
 const countNumber = document.getElementById("countNumber");
 const shootButton = document.getElementById("shootButton");
+const nowButton = document.getElementById("nowButton");
 const switchButton = document.getElementById("switchButton");
 const retryButton = document.getElementById("retryButton");
 const cameraAlbumButton = document.getElementById("cameraAlbumButton");
@@ -216,12 +217,13 @@ function turnOffCamera() {
   if (cameraVideo.srcObject !== null) closeCamera(cameraVideo.srcObject);
   cameraVideo.srcObject = null;
   countNumber.textContent = "";
+  nowButton.hidden = true;
 }
 
 // 카메라가 켜져도 첫 장면이 오기 전에는 찍을 그림이 없다. 첫 장면이 오면 브라우저가 이 함수를 부른다.
 function allowShooting() {
   shootButton.disabled = false;
-  cameraMessage.textContent = "촬영 시작을 누르면 " + COUNT_SECONDS + "초씩 세며 " + SHOT_COUNT + "장을 찍어요.";
+  cameraMessage.textContent = "촬영 시작을 누르면 " + COUNT_SECONDS + "초씩 세며 " + SHOT_COUNT + "장을 찍어요. 준비되면 둥근 버튼으로 바로 찍을 수 있어요.";
   if (chooseClipFormat() === undefined) cameraMessage.textContent += " 이 기기에서는 영상을 만들 수 없어서 사진만 저장돼요.";
 }
 
@@ -252,6 +254,8 @@ function interruptCamera() {
 async function startShooting() {
   shootButton.hidden = true; // 찍는 동안에는 또 누르거나 카메라를 바꿀 수 없게 한다.
   switchButton.hidden = true;
+  nowButton.hidden = false;
+  nowButton.disabled = true; // showCount가 켠다.
   isShooting = true;
   const myCount = cameraCount;
   try {
@@ -278,11 +282,14 @@ async function startShooting() {
 function showCount(shot, left) {
   if (work.screen !== "camera") return;
   countNumber.textContent = left;
+  // 처음 1초는 누를 수 없다. 녹화가 너무 짧으면 빈 파일이 되어 영상을 만들지 못하기 때문이다.
+  nowButton.disabled = left === COUNT_SECONDS;
   cameraMessage.textContent = SHOT_COUNT + "장 중 " + shot + "번째 컷";
 }
 
 // 찍는 순간 화면을 하얗게 덮었다가 서서히 걷어 낸다. 화면에만 겹치는 것이라 사진에는 찍히지 않는다.
 function showShot() {
+  nowButton.disabled = true; // 다음 컷을 세기 시작할 때까지 누를 수 없다.
   countNumber.textContent = "";
   document.getElementById("flash").animate([{ opacity: 1 }, { opacity: 0 }], FLASH_TIME);
 }
@@ -634,6 +641,7 @@ document.getElementById("cameraButton").addEventListener("click", () => startWit
 document.getElementById("albumButton").addEventListener("click", () => startWith("album"));
 cameraAlbumButton.addEventListener("click", () => startWith("album"));
 shootButton.addEventListener("click", startShooting);
+nowButton.addEventListener("click", shootNow);
 switchButton.addEventListener("click", switchCamera);
 retryButton.addEventListener("click", () => startCamera(lastCamera));
 // 다른 탭으로 옮기거나, 전화를 받거나, 화면이 꺼지면 브라우저가 이 신호를 보낸다.
