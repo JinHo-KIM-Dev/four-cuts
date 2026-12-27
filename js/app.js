@@ -14,6 +14,12 @@ const work = {
 
 const PICK_COUNT = 4; // 네 컷이므로 4장
 
+const cameraVideo = document.getElementById("cameraVideo");
+const cameraMessage = document.getElementById("cameraMessage");
+const countNumber = document.getElementById("countNumber");
+const shootButton = document.getElementById("shootButton");
+const switchButton = document.getElementById("switchButton");
+const cameraAlbumButton = document.getElementById("cameraAlbumButton");
 const photoList = document.getElementById("photoList");
 const photoInput = document.getElementById("photoInput");
 const pickMessage = document.getElementById("pickMessage");
@@ -23,6 +29,7 @@ const stickerSize = document.getElementById("stickerSize");
 const saveMessage = document.getElementById("saveMessage");
 const photoButton = document.getElementById("photoButton");
 
+let cameraCount = 0; // 카메라를 켜거나 끈 횟수. 늦게 켜진 카메라를 구별하는 데 쓴다.
 let pictures = []; // 고른 사진 4장을 그릴 수 있게 펼쳐 둔 것. 색을 바꿀 때마다 파일을 다시 열지 않으려고 둔다.
 let wantedPhotos = []; // 가장 최근에 펼쳐 달라고 한 사진 파일들
 let selectedSticker = null; // 지금 고른 스티커. 없으면 null
@@ -31,6 +38,7 @@ let photoFile = null; // 완성된 사진 파일
 let saveCount = 0; // "저장하기"를 누른 횟수. 늦게 끝난 예전 사진을 구별하는 데 쓴다.
 
 function showScreen(name) {
+  if (work.screen === "camera") turnOffCamera(); // 촬영 화면을 떠날 때는 어디로 가든 카메라를 끈다.
   document.getElementById(work.screen + "Screen").hidden = true;
   document.getElementById(name + "Screen").hidden = false;
   work.screen = name;
@@ -48,15 +56,121 @@ function startWith(method) {
   document.getElementById("addButton").hidden = method !== "album";
   pickMessage.textContent = "";
   showPhotos();
-  showScreen(method === "camera" ? "camera" : "pick");
+  if (method === "camera") startCamera({ facingMode: "user" }); // 처음에는 앞 카메라
+  else showScreen("pick");
 }
 
 function goBack() {
   if (work.screen === "camera") showScreen("start");
   // 고르기 화면은 두 길에서 올 수 있어서, 어느 길로 왔는지에 따라 돌아갈 곳이 다르다.
-  else if (work.screen === "pick") showScreen(work.method === "camera" ? "camera" : "start");
+  else if (work.screen === "pick" && work.method === "camera") shootAgain();
+  else if (work.screen === "pick") showScreen("start");
   else if (work.screen === "edit") showScreen("pick");
   else if (work.screen === "save") showScreen("edit");
+}
+
+// 다시 찍으면 찍어 둔 사진이 사라지므로 먼저 물어본다.
+function shootAgain() {
+  if (!confirm("촬영으로 돌아가면 찍은 사진 6장이 사라져요. 다시 찍을까요?")) return;
+  startWith("camera");
+}
+
+// 촬영 화면을 열고 카메라를 켠다. which는 어떤 카메라인지 적은 것이다.
+async function startCamera(which) {
+  // 새로 찍을 것이므로 앞에 찍은 사진은 비운다.
+  work.photos = [];
+  work.picked = [];
+  showScreen("camera");
+  turnOffCamera(); // 카메라를 바꿀 때: 휴대폰은 앞뒤 카메라를 동시에 켤 수 없어서 먼저 끈다.
+  const myCount = cameraCount;
+  shootButton.hidden = false;
+  shootButton.disabled = true; // 첫 장면이 나오면 allowShooting이 켠다.
+  switchButton.hidden = true;
+  cameraAlbumButton.hidden = true;
+  cameraMessage.textContent = "카메라 사용을 허용해 주세요.";
+  try {
+    const stream = await openCamera(which);
+    // 권한 창이 떠 있는 동안 "이전"을 눌렀다면, 뒤늦게 켜진 카메라를 바로 끈다.
+    if (myCount !== cameraCount) {
+      closeCamera(stream);
+      return;
+    }
+    cameraVideo.classList.toggle("mirrored", isMirrored(stream));
+    cameraVideo.srcObject = stream;
+    const cameras = await listCameras(); // 카메라 수는 권한을 받은 뒤에야 정확히 알 수 있다.
+    if (myCount === cameraCount) switchButton.hidden = cameras.length < 2;
+  } catch (error) {
+    if (myCount === cameraCount) showCameraError(cameraErrorText(error));
+  }
+}
+
+function turnOffCamera() {
+  cameraCount++;
+  if (cameraVideo.srcObject !== null) closeCamera(cameraVideo.srcObject);
+  cameraVideo.srcObject = null;
+  countNumber.textContent = "";
+}
+
+// 카메라가 켜져도 첫 장면이 오기 전에는 찍을 그림이 없다. 첫 장면이 오면 브라우저가 이 함수를 부른다.
+function allowShooting() {
+  shootButton.disabled = false;
+  cameraMessage.textContent = "촬영 시작을 누르면 " + COUNT_SECONDS + "초씩 세며 " + SHOT_COUNT + "장을 찍어요.";
+}
+
+function cameraErrorText(error) {
+  // 안전하지 않은 주소(http)에서는 브라우저가 카메라 기능 자체를 숨긴다.
+  if (!navigator.mediaDevices) return "이 주소에서는 카메라를 쓸 수 없어요. https:// 주소로 열어 주세요.";
+  if (error.name === "NotAllowedError") return "카메라 사용이 막혀 있어요. 브라우저 설정에서 카메라를 허용한 뒤 이전을 눌러 다시 시작해 주세요.";
+  if (error.name === "NotFoundError") return "카메라를 찾지 못했어요. 카메라가 연결되어 있는지 확인해 주세요.";
+  if (error.name === "NotReadableError") return "카메라를 켤 수 없어요. 다른 프로그램이 카메라를 쓰고 있는지 확인해 주세요.";
+  return "카메라를 쓸 수 없어요. (" + error.name + ")";
+}
+
+// 이유를 보여 주고, 기존 사진으로 갈 수 있는 버튼을 보여 준다.
+function showCameraError(text) {
+  turnOffCamera();
+  cameraMessage.textContent = text;
+  shootButton.hidden = true;
+  switchButton.hidden = true;
+  cameraAlbumButton.hidden = false;
+}
+
+async function startShooting() {
+  shootButton.hidden = true; // 찍는 동안에는 또 누르거나 카메라를 바꿀 수 없게 한다.
+  switchButton.hidden = true;
+  const myCount = cameraCount;
+  try {
+    const photos = await shootSix(cameraVideo, showCount, showShot);
+    if (myCount !== cameraCount) return; // 찍는 도중 "이전"을 눌렀다.
+    if (photos === null) {
+      showCameraError("카메라 연결이 끊겼어요. 이전을 눌러 다시 시작해 주세요.");
+      return;
+    }
+    work.photos = photos;
+    showPhotos();
+    showScreen("pick");
+  } catch (error) {
+    if (myCount === cameraCount) showCameraError(cameraErrorText(error));
+  }
+}
+
+function showCount(shot, left) {
+  if (work.screen !== "camera") return;
+  countNumber.textContent = left;
+  cameraMessage.textContent = SHOT_COUNT + "장 중 " + shot + "번째 컷";
+}
+
+// 찍는 순간 화면을 하얗게 덮었다가 서서히 걷어 낸다. 화면에만 겹치는 것이라 사진에는 찍히지 않는다.
+function showShot() {
+  countNumber.textContent = "";
+  document.getElementById("flash").animate([{ opacity: 1 }, { opacity: 0 }], FLASH_TIME);
+}
+
+async function switchCamera() {
+  switchButton.disabled = true; // 바꾸는 동안 두 번 눌리지 않게 한다.
+  const next = await chooseNextCamera(cameraVideo.srcObject);
+  switchButton.disabled = false;
+  if (work.screen === "camera") startCamera(next);
 }
 
 // 주문서의 사진들을 화면에 새로 늘어놓는다.
@@ -305,7 +419,10 @@ async function givePhoto() {
 // 버튼과 할 일을 연결한다. 연결만 해 두면, 버튼이 눌릴 때 브라우저가 함수를 불러 준다.
 document.getElementById("cameraButton").addEventListener("click", () => startWith("camera"));
 document.getElementById("albumButton").addEventListener("click", () => startWith("album"));
-document.getElementById("cameraNextButton").addEventListener("click", () => showScreen("pick"));
+cameraAlbumButton.addEventListener("click", () => startWith("album"));
+shootButton.addEventListener("click", startShooting);
+switchButton.addEventListener("click", switchCamera);
+cameraVideo.addEventListener("loadeddata", allowShooting);
 document.getElementById("pickNextButton").addEventListener("click", openEdit);
 document.getElementById("saveButton").addEventListener("click", startSaving);
 photoButton.addEventListener("click", givePhoto);

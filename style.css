@@ -38,6 +38,58 @@ button:disabled {
   cursor: default;
 }
 
+#credit {
+  margin-top: 40px;
+  font-size: 12px;
+}
+
+#credit a {
+  color: inherit;
+}
+
+/* 카메라 화면과 그 위에 겹치는 큰 숫자 */
+#cameraBox {
+  position: relative;
+}
+
+#cameraVideo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover; /* 네 컷의 칸과 같은 모양으로 잘라 보여 준다. 보이는 만큼 사진에 나온다. */
+  border-radius: 12px;
+  background: var(--line);
+}
+
+/* 거울처럼 좌우를 뒤집는다. 보이는 모습만 바뀌고, 사진은 camera.js에서 따로 뒤집는다. */
+#cameraVideo.mirrored {
+  transform: scaleX(-1);
+}
+
+#countNumber {
+  position: absolute;
+  top: 12px;
+  right: 16px; /* 얼굴을 가리지 않게 구석에 둔다. */
+  color: white;
+  font-size: 72px;
+  font-weight: bold;
+  line-height: 1;
+  text-shadow: 0 0 8px black; /* 밝은 배경에서도 숫자가 보이게 한다. */
+}
+
+/* 찍는 순간 카메라 화면을 하얗게 덮는다. 평소에는 투명하고, app.js의 showShot이 잠깐 보이게 한다. */
+#flash {
+  position: absolute;
+  inset: 0; /* 카메라 화면을 빈틈없이 덮는다. */
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: white;
+  font-size: 40px;
+  font-weight: bold;
+  opacity: 0;
+}
+
 /* 고르기 화면의 사진 목록: 두 줄로 나란히 놓는다. */
 #photoList {
   display: grid;
