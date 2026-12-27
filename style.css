@@ -16,6 +16,26 @@ body {
   text-align: center;
 }
 
+/* 남은 시간. 화면을 아래로 내려도 오른쪽 위에 그대로 떠 있다. */
+#timeLeft {
+  position: fixed;
+  top: 8px;
+  right: max(16px, calc(50% - 240px)); /* 넓은 PC 화면에서도 가운데 내용의 오른쪽 끝에 맞춘다. */
+  z-index: 2; /* 만들고 있는 영상(1)보다 위에 보이게 한다. */
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums; /* 숫자 너비를 똑같이 해서, 1초마다 흔들려 보이지 않게 한다. */
+  pointer-events: none; /* 아래에 겹친 버튼이나 스티커를 누르는 것을 막지 않는다. */
+}
+
+/* 위에서 position을 정해도 숨김이 확실히 되게 한다. */
+#timeLeft[hidden] {
+  display: none;
+}
+
 #keepMessage {
   word-break: keep-all; /* 단어 중간이 아니라 띄어쓰기에서 줄을 바꾼다. */
 }

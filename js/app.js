@@ -26,6 +26,7 @@ function newWork() {
 const PICK_COUNT = 4; // 네 컷이므로 4장
 const PHRASE_MAX = 15; // 문구의 최대 글자 수. index.html의 maxlength도 같은 숫자로 맞춘다.
 
+const timeLeft = document.getElementById("timeLeft");
 const keepMessage = document.getElementById("keepMessage");
 const cameraVideo = document.getElementById("cameraVideo");
 const cameraMessage = document.getElementById("cameraMessage");
@@ -77,14 +78,24 @@ function showScreen(name) {
 // 하던 작업을 임시 보관함에 넣는다. 조작이 끝날 때마다 부른다.
 // 기다리지 않고 부르므로 화면은 멈추지 않는다. 부를 때마다 20분을 처음부터 다시 센다.
 async function keepWork() {
-  if (work.photos.length === 0) return; // 아직 보관할 것이 없다.
   work.touchedAt = Date.now();
+  showTimeLeft(); // 1초를 기다리지 않고, 조작하자마자 20:00으로 돌아간 것을 보여 준다.
+  if (work.photos.length === 0) return; // 아직 보관할 것이 없다.
   try {
     await saveWork(work);
     keepMessage.textContent = "";
   } catch {
     keepMessage.textContent = "저장 공간이 부족하거나 막혀 있어요. 창을 닫으면 하던 작업이 사라져요.";
   }
+}
+
+// 사진이 지워질 때까지 남은 시간을 오른쪽 위에 적는다. 지울 사진이 없으면 숨긴다.
+// 따로 1씩 빼며 세지 않고 매번 시각으로 계산한다. 그래야 휴대폰이 잠들었다 깨어나도 맞는 시간이 나온다.
+function showTimeLeft() {
+  timeLeft.hidden = work.photos.length === 0;
+  const seconds = Math.ceil((work.touchedAt + KEEP_TIME - Date.now()) / 1000);
+  // padStart: 5초를 "05"처럼 두 자리로 맞춘다.
+  timeLeft.textContent = "삭제까지 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
 // 사진과 영상을 비우고, 보관함에 있는 것도 지운다.
@@ -126,6 +137,7 @@ function restart() {
 // 20분 동안 조작이 없었으면 사진을 지운다. 1초마다, 그리고 가려졌던 화면이 다시 보일 때 브라우저가 부른다.
 // 20분짜리 알람을 하나 맞추지 않는 이유: 휴대폰이 잠들면 알람도 멈춘다. 시각을 비교하면 깨어나자마자 알 수 있다.
 function checkExpired() {
+  showTimeLeft();
   if (work.photos.length === 0 || !isExpired(work.touchedAt)) return;
   clearExpired().catch(() => {});
   emptyScreens();
