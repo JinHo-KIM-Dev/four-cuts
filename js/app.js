@@ -19,7 +19,7 @@ function newWork() {
     stickers: [],    // 붙인 스티커들. 예: { emoji: "🐻", x: 0.3, y: 0.5, size: 2 }는 왼쪽에서 30%, 위에서 50% 자리에 2배 크기
     date: "",        // 프레임에 적을 날짜. 예: "2026.12.27". 빈 글자면 적지 않는다.
     phrase: "",      // 프레임에 적을 문구. 빈 글자면 적지 않는다.
-    touchedAt: 0,    // 마지막 조작 시각. 여기서부터 5분을 센다.
+    touchedAt: 0,    // 마지막 조작 시각. 여기서부터 20분을 센다.
   };
 }
 
@@ -75,7 +75,7 @@ function showScreen(name) {
 }
 
 // 하던 작업을 임시 보관함에 넣는다. 조작이 끝날 때마다 부른다.
-// 기다리지 않고 부르므로 화면은 멈추지 않는다. 부를 때마다 5분을 처음부터 다시 센다.
+// 기다리지 않고 부르므로 화면은 멈추지 않는다. 부를 때마다 20분을 처음부터 다시 센다.
 async function keepWork() {
   if (work.photos.length === 0) return; // 아직 보관할 것이 없다.
   work.touchedAt = Date.now();
@@ -123,13 +123,13 @@ function restart() {
   emptyScreens();
 }
 
-// 5분 동안 조작이 없었으면 사진을 지운다. 1초마다, 그리고 가려졌던 화면이 다시 보일 때 브라우저가 부른다.
-// 5분짜리 알람을 하나 맞추지 않는 이유: 휴대폰이 잠들면 알람도 멈춘다. 시각을 비교하면 깨어나자마자 알 수 있다.
+// 20분 동안 조작이 없었으면 사진을 지운다. 1초마다, 그리고 가려졌던 화면이 다시 보일 때 브라우저가 부른다.
+// 20분짜리 알람을 하나 맞추지 않는 이유: 휴대폰이 잠들면 알람도 멈춘다. 시각을 비교하면 깨어나자마자 알 수 있다.
 function checkExpired() {
   if (work.photos.length === 0 || !isExpired(work.touchedAt)) return;
   clearExpired().catch(() => {});
   emptyScreens();
-  keepMessage.textContent = "5분 동안 조작이 없어서 사진을 지웠어요. 처음부터 다시 시작해 주세요.";
+  keepMessage.textContent = "20분 동안 조작이 없어서 사진을 지웠어요. 처음부터 다시 시작해 주세요.";
 }
 
 // 프로그램을 열면 보관해 둔 작업을 꺼내 하던 화면으로 돌아간다.
@@ -593,7 +593,7 @@ async function preparePhoto(myCount) {
 
 // 고른 사진과 같은 번호의 녹화로 영상을 만든다. "영상 다시 만들기"도 이 함수를 부른다.
 async function prepareVideo() {
-  keepWork(); // 여기서 5분을 다시 세므로, 15초쯤 걸리는 영상을 만드는 도중에 지워지지 않는다.
+  keepWork(); // 여기서 20분을 다시 세므로, 15초쯤 걸리는 영상을 만드는 도중에 지워지지 않는다.
   videoButton.hidden = true;
   remakeButton.hidden = true;
   // 녹화가 없거나 이 브라우저가 영상을 만들지 못하면, 15초를 기다리게 하지 않고 바로 알려 준다.
@@ -620,7 +620,7 @@ async function prepareVideo() {
     videoMessage.textContent = "영상을 만들지 못했어요. 다시 만들거나 사진만 받을 수 있어요.";
   }
   isMakingVideo = false;
-  keepWork(); // 완성된 때부터 다시 5분 동안 받을 수 있다.
+  keepWork(); // 완성된 때부터 다시 20분 동안 받을 수 있다.
 }
 
 // 번호를 바꾸면 만들고 있던 makeVideo가 다음 장면에서 스스로 멈춘다.
@@ -632,7 +632,7 @@ function stopVideo() {
 // 준비가 끝난 뒤 버튼을 따로 누르게 하는 이유: 아이폰은 버튼을 누른 직후에만 공유 메뉴를 열어 준다.
 // name은 안내문에 넣을 이름("사진" 또는 "영상")이다.
 async function give(file, button, message, name) {
-  keepWork(); // 받기도 조작이므로 5분을 다시 센다.
+  keepWork(); // 받기도 조작이므로 20분을 다시 센다.
   button.disabled = true; // 공유 메뉴가 열려 있는 동안 또 누르지 못하게 한다.
   const result = await giveFile(file);
   button.disabled = false;
@@ -668,7 +668,7 @@ photoButton.addEventListener("click", () => give(photoFile, photoButton, saveMes
 videoButton.addEventListener("click", () => give(videoFile, videoButton, videoMessage, "영상"));
 remakeButton.addEventListener("click", prepareVideo);
 document.getElementById("addButton").addEventListener("click", () => {
-  keepWork(); // 사진을 고르는 동안 지워지지 않게 5분을 다시 센다.
+  keepWork(); // 사진을 고르는 동안 지워지지 않게 20분을 다시 센다.
   photoInput.click();
 });
 // 파일 고르기 창에서 사진을 정하면 브라우저가 change 신호를 보낸다.

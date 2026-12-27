@@ -6,7 +6,7 @@
 //   files    큰 자료: 사진과 녹화 영상 (약 20MB)
 //   settings 작은 자료: 고른 순서, 배치, 색, 필터, 스티커, 보던 화면, 마지막 조작 시각
 
-const KEEP_TIME = 5 * 60 * 1000; // 마지막 조작 후 보관하는 시간: 5분 (1000이 1초)
+const KEEP_TIME = 20 * 60 * 1000; // 마지막 조작 후 보관하는 시간: 20분 (1000이 1초)
 
 // 서랍을 연다. IndexedDB는 끝나면 신호(onsuccess, onerror)를 보내는 옛 방식이라, await로 기다릴 수 있게 감싼다.
 function openDrawer() {
@@ -48,12 +48,12 @@ async function saveWork(work) {
   });
 }
 
-// 이 시각 뒤로 5분이 지났는지. 시각이 적혀 있지 않은 예전 보관본도 오래된 것으로 보고 지우려고 "안 지났다"를 뒤집어 묻는다.
+// 이 시각 뒤로 20분이 지났는지. 시각이 적혀 있지 않은 예전 보관본도 오래된 것으로 보고 지우려고 "안 지났다"를 뒤집어 묻는다.
 function isExpired(touchedAt) {
   return !(Date.now() - touchedAt < KEEP_TIME);
 }
 
-// 서랍에 있는 작업이 5분이 지났으면 지운다.
+// 서랍에 있는 작업이 20분이 지났으면 지운다.
 // 내 화면이 아니라 서랍에 적힌 시각을 본다. 다른 창에서 아직 쓰고 있는 작업을 지우지 않기 위해서다.
 async function clearExpired() {
   await useDrawer((box) => {
@@ -64,7 +64,7 @@ async function clearExpired() {
   });
 }
 
-// 서랍에 있는 작업을 꺼낸다. 비어 있거나 5분이 지났으면 null을 돌려준다.
+// 서랍에 있는 작업을 꺼낸다. 비어 있거나 20분이 지났으면 null을 돌려준다.
 async function loadWork() {
   await clearExpired(); // 꺼내기 전에 먼저 지우므로, 오래된 사진은 화면에 한순간도 나오지 않는다.
   let files;
