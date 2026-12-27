@@ -20,9 +20,20 @@
 
 ---
 
+## English Summary
+
+**four-cuts** is a four-cut photo booth that runs entirely in the browser, with no installation, external libraries or build step. Take six shots with your camera or use four existing photos, decorate them, and save the result as a photo. Camera shots can also be saved as a moving four-cut video.
+
+- **Flexible shooting:** a 10-second countdown for each shot, or an instant shot with the round shutter button
+- **Decoration:** two layouts, five frame colors, three filters, ten movable stickers, today's date and a short caption
+- **Photo and video output:** a JPG photo and a silent video of about 15 seconds in which all four cuts move together
+- **Private by design:** photos and videos are never sent to a server, and unfinished work expires five minutes after the last action
+
+> Stack: HTML · CSS · JavaScript · GitHub Pages
+
 ## 목차
 
-[한눈에 보기](#한눈에-보기) · [시스템 구조](#시스템-구조) · [빠른 시작](#빠른-시작) · [주요 기능](#주요-기능) · [설치 방법](#설치-방법) · [실행 방법](#실행-방법) · [사용 예시](#사용-예시) · [환경변수](#환경변수) · [프로젝트 구조](#프로젝트-구조) · [기여 방법](#기여-방법) · [라이선스](#라이선스) · [English Summary](#english-summary)
+[English Summary](#english-summary) · [한눈에 보기](#한눈에-보기) · [시스템 구조](#시스템-구조) · [빠른 시작](#빠른-시작) · [주요 기능](#주요-기능) · [설치 방법](#설치-방법) · [실행 방법](#실행-방법) · [사용 예시](#사용-예시) · [프로젝트 구조](#프로젝트-구조)
 
 ## 한눈에 보기
 
@@ -152,14 +163,6 @@ MP4를 만들 수 없는 브라우저에서는 영상이 `.webm`으로 저장됩
 
 `css`나 `js` 파일을 고치면 `index.html`에 있는 `?v=숫자`를 모두 하나씩 올립니다. 올리지 않으면 브라우저가 예전 파일을 계속 쓸 수 있습니다.
 
-## 환경변수
-
-사용하는 환경변수가 없습니다.
-
-| 이름 | 적용 대상 | 설명 | 기본값/예시 |
-|---|---|---|---|
-| 없음 | - | - | - |
-
 ## 프로젝트 구조
 
 ```text
@@ -175,36 +178,4 @@ four-cuts/
 │   └── shutter.wav   촬영음
 ├── .gitignore        git에 올리지 않을 파일 목록
 └── README.md         이 문서
-```
-
-## 기여 방법
-
-문제나 제안은 [Issues](https://github.com/JinHo-KIM-Dev/four-cuts/issues)에 남겨 주세요.
-
-git 이력에서 확인되는 방식은 다음과 같습니다.
-
-- **커밋 메시지:** 무엇이 바뀌었는지 한국어 한 문장으로 적습니다. 예: `네 컷 배치와 프레임 색 추가`
-- **커밋 단위:** 기능 하나를 커밋 하나로 묶습니다.
-- **브랜치:** `main` 하나만 사용합니다. 외부 기여용 브랜치와 Pull Request 규칙은 [TODO]
-
-## 라이선스
-
-- **프로그램 코드:** [TODO] LICENSE 파일이 아직 없습니다.
-- **촬영음(`sound/shutter.wav`):** horsthorstensen (freesound), 일부 편집, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). 이 조건에 따라 시작 화면의 출처 표시를 지우면 안 됩니다.
-
-## English Summary
-
-**four-cuts** is a four-cut photo booth that runs entirely in the browser, written in plain HTML, CSS and JavaScript with no external libraries or build step.
-
-- Takes six shots with a 10-second countdown each, or instantly with the round shutter button. You can also use four existing photos.
-- Lets you pick four shots and decorate them with two layouts, five frame colors, three filters, ten stickers, today's date and a short caption.
-- Saves a JPG photo and, for camera shots, a silent video of about 15 seconds in which all four cuts move together.
-- Photos and videos are never sent to a server. Unfinished work stays in the browser and is deleted five minutes after the last action, or the next time the page is opened if it was closed.
-
-Try it at <https://jinho-kim-dev.github.io/four-cuts/>, or run it locally (requires Python 3) and open <http://localhost:8080>:
-
-```bash
-git clone https://github.com/JinHo-KIM-Dev/four-cuts.git
-cd four-cuts
-python3 -m http.server 8080 --bind 127.0.0.1
 ```
