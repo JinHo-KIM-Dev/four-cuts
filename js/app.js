@@ -8,6 +8,7 @@ const work = {
   picked: [],      // 고른 순서. photos의 몇 번째 사진인지 적는다. 컴퓨터는 0부터 세므로 [2, 0]은 3번째, 1번째 사진
   columns: "1",    // 배치. 한 줄에 놓을 칸 수: "1"(세로 4칸) 또는 "2"(2×2칸)
   color: "#ffd1dc", // 프레임 색
+  filter: "none",  // 필터: none(원본), gray(흑백), soft(뽀샤시)
 };
 
 const PICK_COUNT = 4; // 네 컷이므로 4장
@@ -172,7 +173,7 @@ function showEdit() {
     button.setAttribute("aria-pressed", work[button.dataset.option] === button.dataset.value);
   }
   // 사진이 아직 준비되지 않았으면 그리지 않는다. 준비가 끝나면 openEdit가 다시 부른다.
-  if (pictures.length === PICK_COUNT) drawFourCut(preview, pictures, Number(work.columns), work.color);
+  if (pictures.length === PICK_COUNT) drawFourCut(preview, pictures, Number(work.columns), work.color, work.filter);
 }
 
 // 꾸미기 버튼은 모두 이 함수를 쓴다. 예: setOption("color", "#cfe8fc")
