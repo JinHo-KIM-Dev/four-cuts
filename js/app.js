@@ -20,11 +20,15 @@ const pickMessage = document.getElementById("pickMessage");
 const preview = document.getElementById("preview");
 const editMessage = document.getElementById("editMessage");
 const stickerSize = document.getElementById("stickerSize");
+const saveMessage = document.getElementById("saveMessage");
+const photoButton = document.getElementById("photoButton");
 
 let pictures = []; // 고른 사진 4장을 그릴 수 있게 펼쳐 둔 것. 색을 바꿀 때마다 파일을 다시 열지 않으려고 둔다.
 let wantedPhotos = []; // 가장 최근에 펼쳐 달라고 한 사진 파일들
 let selectedSticker = null; // 지금 고른 스티커. 없으면 null
 let grab = null; // 끄는 중일 때, 손가락과 스티커 중심 사이의 거리. 끌지 않으면 null
+let photoFile = null; // 완성된 사진 파일
+let saveCount = 0; // "저장하기"를 누른 횟수. 늦게 끝난 예전 사진을 구별하는 데 쓴다.
 
 function showScreen(name) {
   document.getElementById(work.screen + "Screen").hidden = true;
@@ -269,12 +273,42 @@ function endDrag(event) {
   if (event.isPrimary) grab = null;
 }
 
+// "저장하기"를 누르면 받기 화면을 열고 사진 파일을 만든다.
+async function startSaving() {
+  showScreen("save");
+  saveCount++;
+  const myCount = saveCount;
+  photoButton.hidden = true;
+  saveMessage.textContent = "사진을 만드는 중이에요…";
+  try {
+    const file = await makePhoto(pictures, Number(work.columns), work.color, work.filter, work.stickers);
+    // 만드는 사이에 돌아가서 고치고 다시 저장했다면, 이 사진은 예전 모습이므로 버린다.
+    if (myCount !== saveCount) return;
+    photoFile = file;
+    photoButton.hidden = false;
+    saveMessage.textContent = "사진이 준비됐어요!";
+  } catch {
+    if (myCount === saveCount) saveMessage.textContent = "사진을 만들지 못했어요. 이전으로 갔다가 다시 저장해 주세요.";
+  }
+}
+
+// 준비가 끝난 뒤 버튼을 따로 누르게 하는 이유: 아이폰은 버튼을 누른 직후에만 공유 메뉴를 열어 준다.
+async function givePhoto() {
+  photoButton.disabled = true; // 공유 메뉴가 열려 있는 동안 또 누르지 못하게 한다.
+  const result = await giveFile(photoFile);
+  photoButton.disabled = false;
+  if (result === "shared") saveMessage.textContent = "공유 메뉴를 마쳤어요. 사진 앱에 저장했다면 사진 앱에서 볼 수 있어요.";
+  if (result === "canceled") saveMessage.textContent = "아직 저장하지 않았어요. 다시 누르면 받을 수 있어요.";
+  if (result === "downloaded") saveMessage.textContent = "사진을 내려받았어요. 다운로드 폴더를 확인해 주세요.";
+}
+
 // 버튼과 할 일을 연결한다. 연결만 해 두면, 버튼이 눌릴 때 브라우저가 함수를 불러 준다.
 document.getElementById("cameraButton").addEventListener("click", () => startWith("camera"));
 document.getElementById("albumButton").addEventListener("click", () => startWith("album"));
 document.getElementById("cameraNextButton").addEventListener("click", () => showScreen("pick"));
 document.getElementById("pickNextButton").addEventListener("click", openEdit);
-document.getElementById("saveButton").addEventListener("click", () => showScreen("save"));
+document.getElementById("saveButton").addEventListener("click", startSaving);
+photoButton.addEventListener("click", givePhoto);
 document.getElementById("addButton").addEventListener("click", () => photoInput.click());
 // 파일 고르기 창에서 사진을 정하면 브라우저가 change 신호를 보낸다.
 photoInput.addEventListener("change", () => {

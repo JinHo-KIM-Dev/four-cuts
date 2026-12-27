@@ -47,11 +47,14 @@ function drawFourCut(canvas, pictures, columns, color, filter, stickers) {
 
   // 사진과 필터를 모두 그린 뒤에 붙여야 스티커가 맨 위에 오고, 필터의 영향도 받지 않는다.
   pen.textAlign = "center";
-  pen.textBaseline = "middle";
   pen.fillStyle = "black";
   for (const sticker of stickers) {
     pen.font = STICKER_SIZE * sticker.size + "px sans-serif"; // 이모지는 글자라서 글자 크기로 그린다.
-    pen.fillText(sticker.emoji, sticker.x * canvas.width, sticker.y * canvas.height);
+    // 세로 가운데를 textBaseline = "middle"로 맞추면, 화면의 도화지와 저장용 도화지가 서로 다른 글꼴을 기준으로 삼아
+    // 스티커 높이가 달라진다. 그래서 그려질 이모지의 위쪽과 아래쪽 길이를 직접 재서 가운데를 맞춘다.
+    const size = pen.measureText(sticker.emoji);
+    const down = (size.actualBoundingBoxAscent - size.actualBoundingBoxDescent) / 2;
+    pen.fillText(sticker.emoji, sticker.x * canvas.width, sticker.y * canvas.height + down);
   }
 }
 
@@ -85,4 +88,45 @@ function coverSoft(pen, picture, cutX, cutY, cutWidth, cutHeight, x, y) {
   pen.globalCompositeOperation = "screen";
   pen.drawImage(smallCanvas, x, y, CELL_WIDTH, CELL_HEIGHT);
   pen.restore();
+}
+
+// 저장할 사진 파일을 만든다. 미리보기와 같은 drawFourCut을 쓰므로 결과가 미리보기와 같다.
+async function makePhoto(pictures, columns, color, filter, stickers) {
+  const canvas = document.createElement("canvas"); // 화면에 보이지 않는 새 도화지. 고른 스티커의 점선이 없다.
+  drawFourCut(canvas, pictures, columns, color, filter, stickers);
+  // toBlob은 압축이 끝나면 resolve를 불러 준다. 그때까지 await로 기다린다. 0.92는 JPG 화질(0~1)이다.
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  // 메모리가 부족하면 오류 대신 빈 값(null)이 온다. 그대로 두면 빈 파일이 되므로 직접 오류를 낸다.
+  if (blob === null) throw new Error("사진 파일을 만들지 못함");
+  return new File([blob], "four-cuts-" + timeName() + ".jpg", { type: "image/jpeg" });
+}
+
+// 파일 이름이 겹치지 않게 지금 시각을 붙인다. 예: 20261227-153045
+function timeName() {
+  const now = new Date();
+  const two = (number) => String(number).padStart(2, "0");
+  return now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate())
+    + "-" + two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds());
+}
+
+// 완성된 파일을 사용자에게 건넨다. 어떻게 끝났는지 shared(공유), canceled(취소), downloaded(다운로드)로 알려 준다.
+async function giveFile(file) {
+  // 휴대폰은 공유 메뉴를 연다. 아이폰에서 다운로드하면 "파일" 앱으로 가지만, 공유 메뉴에서는 사진 앱에 저장할 수 있다.
+  const isTouchDevice = matchMedia("(pointer: coarse)").matches;
+  if (isTouchDevice && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return "shared";
+    } catch (error) {
+      if (error.name === "AbortError") return "canceled"; // 사용자가 공유 메뉴를 그냥 닫았을 때
+      // 그 밖의 오류로 공유 메뉴를 쓸 수 없으면 아래에서 다운로드한다.
+    }
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
+  link.click();
+  // 바로 없애면 다운로드가 시작되기 전에 주소가 사라질 수 있어서 1분 뒤에 없앤다.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return "downloaded";
 }
