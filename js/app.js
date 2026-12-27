@@ -2,6 +2,7 @@
 
 // 작업 상태(주문서). 프로그램이 지금 상황을 기억하는 곳은 여기 하나뿐이다.
 const work = {
+  id: null,        // 작업 번호. 사진이 바뀔 때마다 새로 붙인다. 임시 보관함에서 작업을 구별하는 데 쓴다.
   screen: "start", // 지금 보이는 화면: start, camera, pick, edit, save
   method: null,    // 사진을 넣는 방법: camera(촬영) 또는 album(기존 사진)
   photos: [],      // 가지고 있는 사진 파일들
@@ -16,6 +17,7 @@ const work = {
 
 const PICK_COUNT = 4; // 네 컷이므로 4장
 
+const keepMessage = document.getElementById("keepMessage");
 const cameraVideo = document.getElementById("cameraVideo");
 const cameraMessage = document.getElementById("cameraMessage");
 const countNumber = document.getElementById("countNumber");
@@ -56,17 +58,53 @@ function showScreen(name) {
   work.screen = name;
   // 앞 화면에서 아래로 내려가 있었어도 새 화면은 맨 위부터 보이게 한다.
   window.scrollTo(0, 0);
+  keepWork();
+}
+
+// 하던 작업을 임시 보관함에 넣는다. 조작이 끝날 때마다 부른다.
+// 기다리지 않고 부르므로 화면은 멈추지 않는다.
+async function keepWork() {
+  if (work.photos.length === 0) return; // 아직 보관할 것이 없다.
+  try {
+    await saveWork(work);
+    keepMessage.textContent = "";
+  } catch {
+    keepMessage.textContent = "저장 공간이 부족하거나 막혀 있어요. 창을 닫으면 하던 작업이 사라져요.";
+  }
+}
+
+// 사진과 영상을 비우고, 보관함에 있는 것도 지운다.
+function forgetPhotos() {
+  if (work.id !== null) clearWork(work.id).catch(() => {}); // 보관함을 못 쓰는 상태면 지울 것도 없다.
+  work.id = null;
+  work.photos = [];
+  work.clips = [];
+  work.picked = [];
+}
+
+// 프로그램을 열면 보관해 둔 작업을 꺼내 하던 화면으로 돌아간다.
+async function startApp() {
+  let saved;
+  try {
+    saved = await loadWork();
+  } catch {
+    return; // 보관함을 쓸 수 없는 브라우저다. 처음부터 시작하면 된다.
+  }
+  // 꺼내는 사이에 이미 버튼을 눌러 시작했다면 방해하지 않는다.
+  if (saved === null || work.method !== null) return;
+  const { screen, ...rest } = saved; // 화면은 아래에서 순서대로 열어야 하므로 따로 뺀다.
+  Object.assign(work, rest);
+  showPhotos();
+  if (screen === "pick") showScreen("pick");
+  if (screen === "edit" || screen === "save") await openEdit();
+  // 완성 파일은 보관하지 않으므로 다시 만든다. 기다리는 사이에 "이전"을 눌렀다면 그대로 둔다.
+  if (screen === "save" && work.screen === "edit" && pictures.length === PICK_COUNT) startSaving();
 }
 
 function startWith(method) {
   // 방법을 바꾸면 앞 방법으로 넣은 사진은 비운다. 촬영한 사진과 기존 사진이 섞이지 않게 하기 위해서다.
-  if (method !== work.method) {
-    work.photos = [];
-    work.clips = [];
-    work.picked = [];
-  }
+  if (method !== work.method) forgetPhotos();
   work.method = method;
-  document.getElementById("addButton").hidden = method !== "album";
   pickMessage.textContent = "";
   showPhotos();
   if (method === "camera") startCamera({ facingMode: "user" }); // 처음에는 앞 카메라
@@ -91,9 +129,7 @@ function shootAgain() {
 // 촬영 화면을 열고 카메라를 켠다. which는 어떤 카메라인지 적은 것이다.
 async function startCamera(which) {
   // 새로 찍을 것이므로 앞에 찍은 사진과 영상은 비운다.
-  work.photos = [];
-  work.clips = [];
-  work.picked = [];
+  forgetPhotos();
   lastCamera = which;
   showScreen("camera");
   turnOffCamera(); // 카메라를 바꿀 때: 휴대폰은 앞뒤 카메라를 동시에 켤 수 없어서 먼저 끈다.
@@ -175,6 +211,7 @@ async function startShooting() {
       interruptCamera();
       return;
     }
+    work.id = crypto.randomUUID(); // 겹치지 않는 새 번호
     work.photos = result.photos;
     work.clips = result.clips;
     work.mirrored = result.mirrored;
@@ -209,6 +246,7 @@ async function switchCamera() {
 
 // 주문서의 사진들을 화면에 새로 늘어놓는다.
 function showPhotos() {
+  document.getElementById("addButton").hidden = work.method !== "album"; // 촬영한 사진에는 추가할 수 없다.
   photoList.replaceChildren();
   work.photos.forEach((photo, index) => {
     const button = document.createElement("button");
@@ -250,6 +288,7 @@ function togglePick(index) {
     work.picked.push(index);
   }
   showPicks();
+  keepWork();
 }
 
 // 사진 파일을 그릴 수 있는 그림으로 펼친다. 열 수 없으면 오류가 나고, 부른 쪽에서 안내한다.
@@ -288,6 +327,7 @@ async function addFiles(files) {
       extraCount++;
     } else {
       // 고른 사진만 순서대로 남기고 새 사진을 뒤에 붙인다. 선택을 푼 사진은 여기서 빠진다.
+      work.id = crypto.randomUUID();
       work.photos = [...work.picked.map((index) => work.photos[index]), file];
       work.picked = work.photos.map((photo, index) => index);
     }
@@ -297,6 +337,7 @@ async function addFiles(files) {
   if (extraCount > 0) messages.push("4장까지만 넣을 수 있어서 " + extraCount + "장은 넣지 않았어요.");
   pickMessage.textContent = messages.join(" ");
   showPhotos();
+  keepWork();
 }
 
 // 고른 사진 4장을 펼친 뒤 꾸미기 화면에 네 컷을 그린다.
@@ -358,6 +399,7 @@ function drawSelection() {
 function setOption(name, value) {
   work[name] = value;
   showEdit();
+  keepWork();
 }
 
 function addSticker(emoji) {
@@ -366,6 +408,7 @@ function addSticker(emoji) {
   selectedSticker = { emoji, x: 0.3 + step * 0.1, y: 0.3 + step * 0.1, size: 1 };
   work.stickers.push(selectedSticker);
   showEdit();
+  keepWork();
   // 휴대폰에서는 스티커 버튼이 미리보기보다 한참 아래에 있다. 붙은 것이 보이도록 미리보기로 올라간다.
   // nearest: 미리보기가 이미 다 보이면 화면을 움직이지 않는다.
   preview.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -380,6 +423,7 @@ function removeSticker() {
   work.stickers = work.stickers.filter((sticker) => sticker !== selectedSticker);
   selectedSticker = null;
   showEdit();
+  keepWork();
 }
 
 // 마우스나 손가락이 미리보기의 어디에 있는지 0~1 비율로 알려 준다.
@@ -423,7 +467,9 @@ function moveSticker(event) {
 }
 
 function endDrag(event) {
-  if (event.isPrimary) grab = null;
+  if (!event.isPrimary || grab === null) return;
+  grab = null;
+  keepWork(); // 끄는 동안이 아니라 손을 뗐을 때 한 번만 보관한다.
 }
 
 // "저장하기"를 누르면 받기 화면을 열고 사진과 영상을 차례로 만든다.
@@ -544,6 +590,7 @@ for (const button of document.querySelectorAll("[data-sticker]")) {
 document.getElementById("removeStickerButton").addEventListener("click", removeSticker);
 // 막대를 움직이는 동안 브라우저가 input 신호를 계속 보낸다.
 stickerSize.addEventListener("input", resizeSticker);
+stickerSize.addEventListener("change", keepWork); // change는 막대에서 손을 뗐을 때 한 번만 온다.
 // 포인터 신호는 마우스와 손가락을 똑같이 다룬다. 누름 → 움직임(여러 번) → 뗌 순서로 브라우저가 불러 준다.
 preview.addEventListener("pointerdown", startDrag);
 preview.addEventListener("pointermove", moveSticker);
@@ -552,3 +599,5 @@ preview.addEventListener("pointercancel", endDrag); // 전화가 오는 등 브�
 for (const button of document.querySelectorAll(".backButton")) {
   button.addEventListener("click", goBack);
 }
+
+startApp();
