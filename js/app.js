@@ -707,4 +707,18 @@ for (const button of document.querySelectorAll(".restartButton")) {
 }
 setInterval(checkExpired, 1000);
 
+// 카카오톡 안에서 열렸으면 휴대폰의 기본 브라우저로 넘긴다.
+// 카카오톡 안의 브라우저는 자기 이름표(userAgent)에 KAKAOTALK이라고 적어 두므로 그것으로 알아본다.
+function leaveKakaoTalk() {
+  if (!/KAKAOTALK/i.test(navigator.userAgent)) return;
+  // kakaotalk://로 시작하는 주소는 웹페이지가 아니라 카카오톡 앱에 보내는 부탁이다. "이 주소를 바깥에서 열어 줘"
+  // 주소 안에 주소를 넣는 것이라, 섞이지 않게 encodeURIComponent로 포장한다.
+  const outside = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+  // 카카오톡이 공식 문서로 약속한 기능이 아니라서 안 될 수도 있다. 그때 직접 누르도록 버튼도 보여 준다.
+  document.getElementById("outsideLink").href = outside;
+  document.getElementById("kakaoPart").hidden = false;
+  location.href = outside;
+}
+
+leaveKakaoTalk();
 startApp();
