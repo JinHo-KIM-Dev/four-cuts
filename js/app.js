@@ -452,10 +452,15 @@ function currentLook() {
 function drawSelection() {
   const pen = preview.getContext("2d");
   const size = STICKER_SIZE * selectedSticker.size * 1.3; // 스티커보다 조금 크게
-  pen.strokeStyle = "#4a3b40";
+  const drawBox = () => pen.strokeRect(selectedSticker.x * preview.width - size / 2, selectedSticker.y * preview.height - size / 2, size, size);
   pen.lineWidth = 8;
+  // 흰 선을 먼저 긋고 그 위에 진한 점선을 긋는다. 흰색과 검정 프레임 어디에서나 둘 중 하나는 보인다.
+  pen.strokeStyle = "white";
+  pen.setLineDash([]);
+  drawBox();
+  pen.strokeStyle = "#4a3b40";
   pen.setLineDash([24, 16]);
-  pen.strokeRect(selectedSticker.x * preview.width - size / 2, selectedSticker.y * preview.height - size / 2, size, size);
+  drawBox();
 }
 
 // 꾸미기 버튼은 모두 이 함수를 쓴다. 예: setOption("color", "#cfe8fc")

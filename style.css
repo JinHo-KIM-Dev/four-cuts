@@ -184,6 +184,13 @@ h2 {
 /* 지금 고른 버튼에 진한 테두리를 두른다. */
 .choices button[aria-pressed="true"] {
   outline: 3px solid var(--text);
+  outline-offset: 2px; /* 검정 버튼에서도 테두리가 보이도록 버튼과 조금 띄운다. */
+}
+
+/* 색은 7개라 한 줄에 놓으면 휴대폰에서 글자가 넘친다. 한 줄에 4개씩 놓는다. */
+.colors {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
 }
 
 #sizeLabel {

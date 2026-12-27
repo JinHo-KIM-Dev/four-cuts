@@ -11,6 +11,7 @@ const TEXT_LINE = 90;    // 글자 한 줄이 차지하는 높이. 줄 수만큼
 const PHRASE_SIZE = 60;  // 문구의 글자 크기. 길어서 넘치면 저절로 작아진다.
 const DATE_SIZE = 44;    // 날짜의 글자 크기
 const TEXT_COLOR = "#4a3b40";
+const BLACK_FRAME = "#000000"; // 이 프레임에서는 글자를 흰색으로 적는다. index.html의 검정 버튼과 같은 값이어야 한다.
 // 앞에서부터 그 기기에 있는 글꼴을 쓴다: 아이폰과 맥, 윈도, 리눅스, 그 밖의 기기
 const TEXT_FONT = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", sans-serif';
 
@@ -95,7 +96,7 @@ function drawFourCut(canvas, pictures, look, scale = 1, mirrored = false) {
     pen.restore(); // 뒤집은 설정이 다음 칸과 스티커에 남지 않게 되돌린다.
   });
 
-  drawLines(pen, lines, full);
+  drawLines(pen, lines, full, color === BLACK_FRAME ? "white" : TEXT_COLOR);
 
   // 사진과 필터를 모두 그린 뒤에 붙여야 스티커가 맨 위에 오고, 필터의 영향도 받지 않는다.
   pen.textAlign = "center";
@@ -111,11 +112,11 @@ function drawFourCut(canvas, pictures, look, scale = 1, mirrored = false) {
 }
 
 // 날짜와 문구를 마지막 사진 아래의 빈 곳 가운데에 적는다.
-function drawLines(pen, lines, full) {
+function drawLines(pen, lines, full, textColor) {
   // 저장용 도화지는 화면 밖에 있어서 이 페이지가 한국어인 것을 모른다. 그대로 두면 미리보기와 다른 글꼴로 적힌다.
   pen.canvas.lang = "ko";
   pen.textAlign = "center";
-  pen.fillStyle = TEXT_COLOR;
+  pen.fillStyle = textColor;
   // 글자 줄들 위아래로 여백을 똑같이 남긴다. 사진 아래에는 원래 GAP만큼의 프레임이 있으므로 반씩 나눈다.
   const top = full.height - GAP / 2 - lines.length * TEXT_LINE;
   lines.forEach((line, index) => {
