@@ -16,7 +16,10 @@
   <a href="https://jinho-kim-dev.github.io/four-cuts/"><b>바로 사용해 보기</b></a>
 </p>
 
-<!-- [TODO] 대표 스크린샷 추가 -->
+<p align="center">
+  <img src="images/overview.png" alt="촬영, 사진 고르기, 꾸미기, 받기 화면" width="860"><br>
+  <sub>촬영부터 받기까지의 실제 화면. 카메라 자리에는 예시용으로 그린 캐릭터를 넣었습니다.</sub>
+</p>
 
 ---
 
@@ -174,6 +177,8 @@ four-cuts/
 │   ├── camera.js     카메라, 카운트다운, 사진 찍기, 녹화, 촬영음
 │   ├── output.js     네 컷 그리기, 필터, 사진과 영상 만들기, 내려받기
 │   └── storage.js    임시 보관, 불러오기, 5분 뒤 삭제
+├── images/           README에 쓰는 그림
+│   └── overview.png  대표 스크린샷
 ├── sound/            소리 파일
 │   └── shutter.wav   촬영음
 ├── .gitignore        git에 올리지 않을 파일 목록
