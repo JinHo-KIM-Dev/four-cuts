@@ -17,11 +17,14 @@ function newWork() {
     color: "#ffd1dc", // 프레임 색
     filter: "none",  // 필터: none(원본), gray(흑백), soft(뽀샤시)
     stickers: [],    // 붙인 스티커들. 예: { emoji: "🐻", x: 0.3, y: 0.5, size: 2 }는 왼쪽에서 30%, 위에서 50% 자리에 2배 크기
+    date: "",        // 프레임에 적을 날짜. 예: "2026.12.27". 빈 글자면 적지 않는다.
+    phrase: "",      // 프레임에 적을 문구. 빈 글자면 적지 않는다.
     touchedAt: 0,    // 마지막 조작 시각. 여기서부터 5분을 센다.
   };
 }
 
 const PICK_COUNT = 4; // 네 컷이므로 4장
+const PHRASE_MAX = 15; // 문구의 최대 글자 수. index.html의 maxlength도 같은 숫자로 맞춘다.
 
 const keepMessage = document.getElementById("keepMessage");
 const cameraVideo = document.getElementById("cameraVideo");
@@ -37,6 +40,8 @@ const pickMessage = document.getElementById("pickMessage");
 const preview = document.getElementById("preview");
 const editMessage = document.getElementById("editMessage");
 const stickerSize = document.getElementById("stickerSize");
+const dateButton = document.getElementById("dateButton");
+const phraseInput = document.getElementById("phraseInput");
 const saveMessage = document.getElementById("saveMessage");
 const photoButton = document.getElementById("photoButton");
 const videoMessage = document.getElementById("videoMessage");
@@ -105,6 +110,7 @@ function emptyScreens() {
   grab = null;
   photoFile = null;
   videoFile = null;
+  phraseInput.value = "";
   preview.width = 0; // 도화지에 그려 둔 그림도 지워진다.
   showPhotos();
 }
@@ -392,6 +398,7 @@ async function openEdit() {
   wantedPhotos = photos;
   pictures = [];
   selectedSticker = null;
+  phraseInput.value = work.phrase; // 새로고침하고 이어서 할 때, 적어 둔 문구를 입력칸에도 되돌려 놓는다.
   preview.hidden = true; // 준비되는 동안 앞에 그린 그림이 보이지 않게 한다.
   document.getElementById("saveButton").disabled = true;
   editMessage.textContent = "사진을 준비하고 있어요…";
@@ -415,6 +422,7 @@ function showEdit() {
   for (const button of document.querySelectorAll("[data-option]")) {
     button.setAttribute("aria-pressed", work[button.dataset.option] === button.dataset.value);
   }
+  dateButton.setAttribute("aria-pressed", work.date !== "");
   document.getElementById("removeStickerButton").disabled = selectedSticker === null;
   stickerSize.disabled = selectedSticker === null;
   // 다른 스티커를 고르면 막대도 그 스티커의 크기를 가리키게 한다.
@@ -427,7 +435,10 @@ function showEdit() {
 
 // 그림 담당에게 넘겨줄, 지금 꾸민 모습
 function currentLook() {
-  return { columns: Number(work.columns), color: work.color, filter: work.filter, stickers: work.stickers };
+  return {
+    columns: Number(work.columns), color: work.color, filter: work.filter, stickers: work.stickers,
+    date: work.date, phrase: work.phrase.trim(), // 띄어쓰기만 적었으면 빈 글자가 되어 프레임이 길어지지 않는다.
+  };
 }
 
 // 고른 스티커에 점선 테두리를 두른다. 저장할 사진에는 들어가면 안 되므로 drawFourCut 밖에서 미리보기에만 그린다.
@@ -445,6 +456,27 @@ function setOption(name, value) {
   work[name] = value;
   showEdit();
   keepWork();
+}
+
+// 날짜나 문구를 바꾼다. name은 "date" 또는 "phrase"
+function setText(name, value) {
+  const height = () => fourCutSize(Number(work.columns), frameLines(currentLook()).length).height;
+  const before = height();
+  work[name] = value;
+  // 줄이 늘거나 줄면 프레임 높이가 바뀐다. 스티커 자리는 높이의 비율로 적혀 있어서 그대로 두면 얼굴에서 밀려난다.
+  // 바뀐 높이에 맞춰 비율을 다시 적으면 사진 위의 같은 자리에 남는다. 1을 넘으면 도화지 밖이므로 1에서 멈춘다.
+  const change = before / height();
+  for (const sticker of work.stickers) sticker.y = Math.min(sticker.y * change, 1);
+  showEdit();
+  keepWork();
+}
+
+// 오늘 날짜를 "2026.12.27" 모양으로 적거나, 이미 적혀 있으면 지운다.
+function toggleDate() {
+  const now = new Date();
+  const two = (number) => String(number).padStart(2, "0");
+  const today = now.getFullYear() + "." + two(now.getMonth() + 1) + "." + two(now.getDate());
+  setText("date", work.date === "" ? today : "");
 }
 
 function addSticker(emoji) {
@@ -639,6 +671,12 @@ for (const button of document.querySelectorAll("[data-option]")) {
 for (const button of document.querySelectorAll("[data-sticker]")) {
   button.addEventListener("click", () => addSticker(button.dataset.sticker));
 }
+dateButton.addEventListener("click", toggleDate);
+// 글자를 칠 때마다 브라우저가 input 신호를 보낸다.
+// 한글은 글자를 조합하는 동안 maxlength를 잠깐 넘을 수 있어서, 프레임에 적을 때 한 번 더 자른다.
+phraseInput.addEventListener("input", () => setText("phrase", phraseInput.value.slice(0, PHRASE_MAX)));
+// change는 다 치고 입력칸을 떠날 때 온다. 치는 도중에 입력칸을 고치면 한글 조합이 끊기므로 이때 맞춘다.
+phraseInput.addEventListener("change", () => { phraseInput.value = work.phrase; });
 document.getElementById("removeStickerButton").addEventListener("click", removeSticker);
 // 막대를 움직이는 동안 브라우저가 input 신호를 계속 보낸다.
 stickerSize.addEventListener("input", resizeSticker);

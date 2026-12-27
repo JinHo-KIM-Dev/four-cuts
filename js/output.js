@@ -6,6 +6,14 @@ const CELL_HEIGHT = 645; // 가로 4 : 세로 3
 const GAP = 40;
 const STICKER_SIZE = 220; // 스티커의 처음 크기(1배)
 
+// 프레임 맨 아래에 적는 글자
+const TEXT_LINE = 90;    // 글자 한 줄이 차지하는 높이. 줄 수만큼 프레임이 아래로 길어진다.
+const PHRASE_SIZE = 60;  // 문구의 글자 크기. 길어서 넘치면 저절로 작아진다.
+const DATE_SIZE = 44;    // 날짜의 글자 크기
+const TEXT_COLOR = "#4a3b40";
+// 앞에서부터 그 기기에 있는 글꼴을 쓴다: 아이폰과 맥, 윈도, 리눅스, 그 밖의 기기
+const TEXT_FONT = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", sans-serif';
+
 const VIDEO_SECONDS = 15;     // 완성된 영상의 길이(초). 녹화 10초를 이 시간에 맞춰 느리게 재생한다.
 const VIDEO_LONG_SIDE = 1280; // 완성된 영상의 긴 쪽 길이(픽셀)
 
@@ -19,19 +27,30 @@ const smallCanvas = document.createElement("canvas");
 smallCanvas.width = CELL_WIDTH / SOFT_SHRINK;
 smallCanvas.height = CELL_HEIGHT / SOFT_SHRINK;
 
-function fourCutSize(columns) {
+// 도화지의 크기. lineCount는 맨 아래에 적을 글자의 줄 수다. 0이면 사진만 있는 프레임이 된다.
+function fourCutSize(columns, lineCount = 0) {
   const rows = 4 / columns;
-  return { width: columns * CELL_WIDTH + (columns + 1) * GAP, height: rows * CELL_HEIGHT + (rows + 1) * GAP };
+  return {
+    width: columns * CELL_WIDTH + (columns + 1) * GAP,
+    height: rows * CELL_HEIGHT + (rows + 1) * GAP + lineCount * TEXT_LINE,
+  };
+}
+
+// 맨 아래에 적을 줄들: 문구가 위, 날짜가 아래. 비어 있는 것은 뺀다.
+function frameLines(look) {
+  return [{ text: look.phrase, size: PHRASE_SIZE }, { text: look.date, size: DATE_SIZE }].filter((line) => line.text);
 }
 
 // 미리보기, 사진, 영상을 모두 이 함수로 그린다. 그래서 셋의 모양이 같다.
 // pictures: 그릴 사진 4장 또는 재생 중인 영상 4개. 영상이면 지금 장면이 그려진다.
-// look: 꾸민 모습. columns(한 줄에 놓을 칸 수: 1이면 세로 4칸, 2면 2×2), color(프레임 색), filter(none/gray/soft), stickers
+// look: 꾸민 모습. columns(한 줄에 놓을 칸 수: 1이면 세로 4칸, 2면 2×2), color(프레임 색), filter(none/gray/soft), stickers,
+//       date와 phrase(맨 아래에 적을 날짜와 문구. 빈 글자면 적지 않는다)
 //       스티커의 x와 y는 0~1 사이의 비율이라 도화지 크기가 달라도 같은 자리에 붙는다. size는 처음 크기의 몇 배인지다.
 // scale: 도화지를 줄이는 비율, mirrored: 칸마다 좌우를 뒤집을지
 function drawFourCut(canvas, pictures, look, scale = 1, mirrored = false) {
   const { columns, color, filter, stickers } = look;
-  const full = fourCutSize(columns);
+  const lines = frameLines(look);
+  const full = fourCutSize(columns, lines.length);
   // 영상 형식은 가로세로가 짝수여야 해서 짝수로 맞춘다.
   const width = Math.round((full.width * scale) / 2) * 2;
   const height = Math.round((full.height * scale) / 2) * 2;
@@ -75,6 +94,8 @@ function drawFourCut(canvas, pictures, look, scale = 1, mirrored = false) {
     pen.restore(); // 뒤집은 설정이 다음 칸과 스티커에 남지 않게 되돌린다.
   });
 
+  drawLines(pen, lines, full);
+
   // 사진과 필터를 모두 그린 뒤에 붙여야 스티커가 맨 위에 오고, 필터의 영향도 받지 않는다.
   pen.textAlign = "center";
   pen.fillStyle = "black";
@@ -86,6 +107,27 @@ function drawFourCut(canvas, pictures, look, scale = 1, mirrored = false) {
     const down = (size.actualBoundingBoxAscent - size.actualBoundingBoxDescent) / 2;
     pen.fillText(sticker.emoji, sticker.x * full.width, sticker.y * full.height + down);
   }
+}
+
+// 날짜와 문구를 마지막 사진 아래의 빈 곳 가운데에 적는다.
+function drawLines(pen, lines, full) {
+  // 저장용 도화지는 화면 밖에 있어서 이 페이지가 한국어인 것을 모른다. 그대로 두면 미리보기와 다른 글꼴로 적힌다.
+  pen.canvas.lang = "ko";
+  pen.textAlign = "center";
+  pen.fillStyle = TEXT_COLOR;
+  // 글자 줄들 위아래로 여백을 똑같이 남긴다. 사진 아래에는 원래 GAP만큼의 프레임이 있으므로 반씩 나눈다.
+  const top = full.height - GAP / 2 - lines.length * TEXT_LINE;
+  lines.forEach((line, index) => {
+    const setSize = (size) => { pen.font = "bold " + size + "px " + TEXT_FONT; };
+    setSize(line.size);
+    // 글자마다, 기기마다 너비가 다르므로 직접 재 보고, 사진 너비보다 길면 그 비율만큼 줄인다.
+    const room = full.width - 2 * GAP;
+    const size = line.size * Math.min(1, room / pen.measureText(line.text).width);
+    setSize(size);
+    // fillText의 높이는 글자의 가운데가 아니라 밑줄 자리다. 글자 크기의 0.35배쯤 내리면 줄 가운데에 온다.
+    // 스티커처럼 글자마다 재지 않는 이유: "가"와 "g"의 높이가 달라서, 한 글자 칠 때마다 문구가 위아래로 흔들린다.
+    pen.fillText(line.text, full.width / 2, top + (index + 0.5) * TEXT_LINE + size * 0.35);
+  });
 }
 
 // 캔버스에는 흑백, 흐림 기능(ctx.filter)이 따로 있지만 아이폰 사파리에서 안 될 수 있다.
@@ -145,7 +187,7 @@ async function makeVideo(box, clips, mirrored, look, shouldStop, showProgress) {
     for (const video of videos) video.playbackRate = COUNT_SECONDS / VIDEO_SECONDS; // 10초를 15초에 걸쳐 재생한다.
     await Promise.all(videos.map((video) => video.play()));
 
-    const full = fourCutSize(look.columns);
+    const full = fourCutSize(look.columns, frameLines(look).length);
     const scale = VIDEO_LONG_SIDE / Math.max(full.width, full.height);
     drawFourCut(canvas, videos, look, scale, mirrored);
     stream = canvas.captureStream(30); // 도화지의 움직임을 1초에 30장까지 내보낸다.

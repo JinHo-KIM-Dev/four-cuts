@@ -186,6 +186,18 @@ h2 {
   accent-color: var(--text);
 }
 
+#phraseInput {
+  box-sizing: border-box; /* 안쪽 여백까지 합쳐서 너비 100%가 되게 한다. */
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 16px; /* 16px보다 작으면 아이폰이 입력할 때 화면을 확대한다. */
+  text-align: center;
+}
+
 /* 스티커 10개를 5개씩 두 줄로 놓는다. */
 #stickerList {
   display: grid;
