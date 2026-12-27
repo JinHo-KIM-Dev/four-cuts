@@ -17,10 +17,11 @@ const TEXT_FONT = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", s
 const VIDEO_SECONDS = 15;     // 완성된 영상의 길이(초). 녹화 10초를 이 시간에 맞춰 느리게 재생하고, 짧은 녹화는 반복한다.
 const VIDEO_LONG_SIDE = 1280; // 완성된 영상의 긴 쪽 길이(픽셀)
 
-// 뽀샤시 느낌을 바꾸는 숫자 3개
+// 뽀샤시 느낌을 바꾸는 숫자 4개
 const SOFT_SHRINK = 10;  // 클수록 더 흐릿한 사진을 겹친다.
-const SOFT_BLUR = 0.35;  // 0~1. 클수록 피부와 윤곽이 부드러워진다.
-const SOFT_GLOW = 0.35;  // 0~1. 클수록 밝고 화사해진다.
+const SOFT_BLUR = 0.1;   // 0~1. 클수록 피부가 부드러워지지만 눈과 윤곽도 함께 흐려진다.
+const SOFT_GLOW = 0.3;   // 0~1. 클수록 밝고 화사해진다.
+const SOFT_CLEAR = 0.4;  // 0~1. 클수록 또렷하고 색이 진해진다.
 
 // 뽀샤시용 작은 도화지. 화면에는 보이지 않으며, 그릴 때마다 새로 만들지 않고 계속 다시 쓴다.
 const smallCanvas = document.createElement("canvas");
@@ -142,7 +143,8 @@ function coverGray(pen, x, y) {
   pen.restore(); // 섞는 방법이 다음 칸에 남지 않게 되돌린다.
 }
 
-// 뽀샤시: 사진을 작게 줄였다가 다시 늘리면 흐릿해진다. 그 흐릿한 사진을 두 번 겹친다.
+// 뽀샤시: 사진을 작게 줄였다가 다시 늘리면 흐릿해진다. 그 흐릿한 사진을 두 번 겹치고,
+// 마지막에 선명한 원래 사진을 겹쳐 눈과 윤곽을 되살린다.
 // 도화지에 그려 둔 칸이 아니라 원래 사진을 줄인다. 칸을 줄이면 옆의 프레임 색이 가장자리에 섞이기 때문이다.
 function coverSoft(pen, picture, cutX, cutY, cutWidth, cutHeight, x, y) {
   const smallPen = smallCanvas.getContext("2d");
@@ -152,13 +154,17 @@ function coverSoft(pen, picture, cutX, cutY, cutWidth, cutHeight, x, y) {
 
   pen.save();
   pen.imageSmoothingQuality = "high";
-  // 첫 번째: 반투명하게 덮어 잔주름과 윤곽을 부드럽게 한다.
+  // 첫 번째: 아주 옅게 덮어 피부의 거친 점만 조금 부드럽게 한다.
   pen.globalAlpha = SOFT_BLUR;
   pen.drawImage(smallCanvas, x, y, CELL_WIDTH, CELL_HEIGHT);
   // 두 번째: screen은 빛을 더하듯 섞어서 항상 밝아진다.
   pen.globalAlpha = SOFT_GLOW;
   pen.globalCompositeOperation = "screen";
   pen.drawImage(smallCanvas, x, y, CELL_WIDTH, CELL_HEIGHT);
+  // 세 번째: soft-light는 밝은 곳은 더 밝게, 어두운 곳은 더 어둡게 섞는다. 앞에서 뿌옇게 된 것이 또렷해진다.
+  pen.globalAlpha = SOFT_CLEAR;
+  pen.globalCompositeOperation = "soft-light";
+  pen.drawImage(picture, cutX, cutY, cutWidth, cutHeight, x, y, CELL_WIDTH, CELL_HEIGHT);
   pen.restore();
 }
 
