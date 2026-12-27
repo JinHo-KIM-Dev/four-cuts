@@ -26,7 +26,9 @@ function newWork() {
 const PICK_COUNT = 4; // 네 컷이므로 4장
 const PHRASE_MAX = 15; // 문구의 최대 글자 수. index.html의 maxlength도 같은 숫자로 맞춘다.
 
+const timePart = document.getElementById("timePart");
 const timeLeft = document.getElementById("timeLeft");
+const timeHelp = document.getElementById("timeHelp");
 const keepMessage = document.getElementById("keepMessage");
 const cameraVideo = document.getElementById("cameraVideo");
 const cameraMessage = document.getElementById("cameraMessage");
@@ -92,10 +94,11 @@ async function keepWork() {
 // 사진이 지워질 때까지 남은 시간을 오른쪽 위에 적는다. 지울 사진이 없으면 숨긴다.
 // 따로 1씩 빼며 세지 않고 매번 시각으로 계산한다. 그래야 휴대폰이 잠들었다 깨어나도 맞는 시간이 나온다.
 function showTimeLeft() {
-  timeLeft.hidden = work.photos.length === 0;
+  timePart.hidden = work.photos.length === 0;
+  if (timePart.hidden) timeHelp.hidden = true; // 다음에 다시 나올 때 설명이 펼쳐져 있지 않게 접어 둔다.
   const seconds = Math.ceil((work.touchedAt + KEEP_TIME - Date.now()) / 1000);
   // padStart: 5초를 "05"처럼 두 자리로 맞춘다.
-  timeLeft.textContent = "삭제까지 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  timeLeft.textContent = "초기화 시간 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
 // 사진과 영상을 비우고, 보관함에 있는 것도 지운다.
@@ -717,6 +720,12 @@ for (const button of document.querySelectorAll(".backButton")) {
 for (const button of document.querySelectorAll(".restartButton")) {
   button.addEventListener("click", restart);
 }
+// 화면 어디든 누르면 브라우저가 부른다. 누른 곳이 남은 시간이면 설명을 펴고, 다른 곳이면 접는다.
+document.addEventListener("pointerdown", (event) => { timeHelp.hidden = event.target !== timeLeft; });
+// 마우스는 올리기만 해도 펴고, 벗어나면 접는다.
+// 손가락도 닿고 떼는 순간 같은 신호를 보내므로 마우스인지 확인한다. 안 그러면 손을 떼자마자 설명이 닫힌다.
+timeLeft.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") timeHelp.hidden = false; });
+timeLeft.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") timeHelp.hidden = true; });
 setInterval(checkExpired, 1000);
 
 // 카카오톡 안에서 열렸으면 휴대폰의 기본 브라우저로 넘긴다.
