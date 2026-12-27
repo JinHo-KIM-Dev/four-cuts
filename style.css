@@ -88,6 +88,9 @@ button:disabled {
   max-width: 100%;
   max-height: 60vh; /* 세로로 긴 배치에서도 아래 버튼이 함께 보이게 한다. */
   border: 1px solid var(--line);
+  touch-action: none; /* 손가락으로 스티커를 끌 때 화면이 함께 움직이지 않게 한다. */
+  -webkit-user-select: none; /* 아이폰에서 길게 눌렀을 때 선택 표시가 뜨지 않게 한다. */
+  user-select: none;
 }
 
 h2 {
@@ -112,6 +115,32 @@ h2 {
 /* 지금 고른 버튼에 진한 테두리를 두른다. */
 .choices button[aria-pressed="true"] {
   outline: 3px solid var(--text);
+}
+
+#sizeLabel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+#stickerSize {
+  flex: 1; /* 글자를 뺀 나머지 너비를 막대가 모두 쓴다. */
+  height: 32px; /* 손가락으로 잡기 쉽게 한다. */
+  accent-color: var(--text);
+}
+
+/* 스티커 10개를 5개씩 두 줄로 놓는다. */
+#stickerList {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+#stickerList button {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 28px;
 }
 
 /* 아직 만들지 않은 기능의 자리. 기능이 들어가면 지운다. */

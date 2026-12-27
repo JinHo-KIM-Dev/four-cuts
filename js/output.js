@@ -4,6 +4,7 @@
 const CELL_WIDTH = 860;
 const CELL_HEIGHT = 645; // 가로 4 : 세로 3
 const GAP = 40;
+const STICKER_SIZE = 220; // 스티커의 처음 크기(1배)
 
 // 뽀샤시 느낌을 바꾸는 숫자 3개
 const SOFT_SHRINK = 10;  // 클수록 더 흐릿한 사진을 겹친다.
@@ -16,7 +17,8 @@ smallCanvas.width = CELL_WIDTH / SOFT_SHRINK;
 smallCanvas.height = CELL_HEIGHT / SOFT_SHRINK;
 
 // pictures: 그릴 사진 4장, columns: 한 줄에 놓을 칸 수(1이면 세로 4칸, 2면 2×2), color: 프레임 색, filter: none/gray/soft
-function drawFourCut(canvas, pictures, columns, color, filter) {
+// stickers: 스티커 목록. x와 y는 0~1 사이의 비율이라 도화지 크기가 달라도 같은 자리에 붙는다. size는 처음 크기의 몇 배인지다.
+function drawFourCut(canvas, pictures, columns, color, filter, stickers) {
   const rows = pictures.length / columns;
   // 도화지 크기를 정하면 앞에 그린 그림은 저절로 지워진다.
   canvas.width = columns * CELL_WIDTH + (columns + 1) * GAP;
@@ -42,6 +44,15 @@ function drawFourCut(canvas, pictures, columns, color, filter) {
     if (filter === "gray") coverGray(pen, x, y);
     if (filter === "soft") coverSoft(pen, picture, cutX, cutY, cutWidth, cutHeight, x, y);
   });
+
+  // 사진과 필터를 모두 그린 뒤에 붙여야 스티커가 맨 위에 오고, 필터의 영향도 받지 않는다.
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillStyle = "black";
+  for (const sticker of stickers) {
+    pen.font = STICKER_SIZE * sticker.size + "px sans-serif"; // 이모지는 글자라서 글자 크기로 그린다.
+    pen.fillText(sticker.emoji, sticker.x * canvas.width, sticker.y * canvas.height);
+  }
 }
 
 // 캔버스에는 흑백, 흐림 기능(ctx.filter)이 따로 있지만 아이폰 사파리에서 안 될 수 있다.

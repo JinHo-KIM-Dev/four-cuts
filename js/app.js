@@ -9,6 +9,7 @@ const work = {
   columns: "1",    // 배치. 한 줄에 놓을 칸 수: "1"(세로 4칸) 또는 "2"(2×2칸)
   color: "#ffd1dc", // 프레임 색
   filter: "none",  // 필터: none(원본), gray(흑백), soft(뽀샤시)
+  stickers: [],    // 붙인 스티커들. 예: { emoji: "🐻", x: 0.3, y: 0.5, size: 2 }는 왼쪽에서 30%, 위에서 50% 자리에 2배 크기
 };
 
 const PICK_COUNT = 4; // 네 컷이므로 4장
@@ -18,9 +19,12 @@ const photoInput = document.getElementById("photoInput");
 const pickMessage = document.getElementById("pickMessage");
 const preview = document.getElementById("preview");
 const editMessage = document.getElementById("editMessage");
+const stickerSize = document.getElementById("stickerSize");
 
 let pictures = []; // 고른 사진 4장을 그릴 수 있게 펼쳐 둔 것. 색을 바꿀 때마다 파일을 다시 열지 않으려고 둔다.
 let wantedPhotos = []; // 가장 최근에 펼쳐 달라고 한 사진 파일들
+let selectedSticker = null; // 지금 고른 스티커. 없으면 null
+let grab = null; // 끄는 중일 때, 손가락과 스티커 중심 사이의 거리. 끌지 않으면 null
 
 function showScreen(name) {
   document.getElementById(work.screen + "Screen").hidden = true;
@@ -149,6 +153,7 @@ async function openEdit() {
   const photos = work.picked.map((index) => work.photos[index]);
   wantedPhotos = photos;
   pictures = [];
+  selectedSticker = null;
   preview.hidden = true; // 준비되는 동안 앞에 그린 그림이 보이지 않게 한다.
   document.getElementById("saveButton").disabled = true;
   editMessage.textContent = "사진을 준비하고 있어요…";
@@ -172,14 +177,96 @@ function showEdit() {
   for (const button of document.querySelectorAll("[data-option]")) {
     button.setAttribute("aria-pressed", work[button.dataset.option] === button.dataset.value);
   }
+  document.getElementById("removeStickerButton").disabled = selectedSticker === null;
+  stickerSize.disabled = selectedSticker === null;
+  // 다른 스티커를 고르면 막대도 그 스티커의 크기를 가리키게 한다.
+  stickerSize.value = selectedSticker === null ? 1 : selectedSticker.size;
   // 사진이 아직 준비되지 않았으면 그리지 않는다. 준비가 끝나면 openEdit가 다시 부른다.
-  if (pictures.length === PICK_COUNT) drawFourCut(preview, pictures, Number(work.columns), work.color, work.filter);
+  if (pictures.length !== PICK_COUNT) return;
+  drawFourCut(preview, pictures, Number(work.columns), work.color, work.filter, work.stickers);
+  if (selectedSticker !== null) drawSelection();
+}
+
+// 고른 스티커에 점선 테두리를 두른다. 저장할 사진에는 들어가면 안 되므로 drawFourCut 밖에서 미리보기에만 그린다.
+function drawSelection() {
+  const pen = preview.getContext("2d");
+  const size = STICKER_SIZE * selectedSticker.size * 1.3; // 스티커보다 조금 크게
+  pen.strokeStyle = "#4a3b40";
+  pen.lineWidth = 8;
+  pen.setLineDash([24, 16]);
+  pen.strokeRect(selectedSticker.x * preview.width - size / 2, selectedSticker.y * preview.height - size / 2, size, size);
 }
 
 // 꾸미기 버튼은 모두 이 함수를 쓴다. 예: setOption("color", "#cfe8fc")
 function setOption(name, value) {
   work[name] = value;
   showEdit();
+}
+
+function addSticker(emoji) {
+  // 여러 개를 잇달아 붙여도 겹쳐서 하나로 보이지 않게, 붙일 때마다 자리를 조금씩 옮긴다.
+  const step = work.stickers.length % 5;
+  selectedSticker = { emoji, x: 0.3 + step * 0.1, y: 0.3 + step * 0.1, size: 1 };
+  work.stickers.push(selectedSticker);
+  showEdit();
+  // 휴대폰에서는 스티커 버튼이 미리보기보다 한참 아래에 있다. 붙은 것이 보이도록 미리보기로 올라간다.
+  // nearest: 미리보기가 이미 다 보이면 화면을 움직이지 않는다.
+  preview.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function resizeSticker() {
+  selectedSticker.size = Number(stickerSize.value); // 막대의 값은 글자로 오므로 숫자로 바꾼다.
+  showEdit();
+}
+
+function removeSticker() {
+  work.stickers = work.stickers.filter((sticker) => sticker !== selectedSticker);
+  selectedSticker = null;
+  showEdit();
+}
+
+// 마우스나 손가락이 미리보기의 어디에 있는지 0~1 비율로 알려 준다.
+function pointerPlace(event) {
+  return { x: event.offsetX / preview.clientWidth, y: event.offsetY / preview.clientHeight };
+}
+
+// 누른 자리에 있는 스티커를 찾는다. 겹쳐 있으면 맨 위(나중에 붙인 것)를 고른다.
+function findSticker(place) {
+  // 화면에서는 스티커가 작게 보이므로, 손가락으로도 잡히게 반지름을 최소 24픽셀로 한다.
+  const shrink = preview.clientWidth / preview.width;
+  return work.stickers.findLast((sticker) => {
+    const reach = Math.max((STICKER_SIZE * sticker.size / 2) * shrink, 24);
+    const distanceX = (sticker.x - place.x) * preview.clientWidth;
+    const distanceY = (sticker.y - place.y) * preview.clientHeight;
+    return Math.hypot(distanceX, distanceY) <= reach;
+  });
+}
+
+function startDrag(event) {
+  // 두 번째 손가락이나 마우스 오른쪽 버튼은 무시한다.
+  if (!event.isPrimary || event.button !== 0) return;
+  const place = pointerPlace(event);
+  selectedSticker = findSticker(place) ?? null; // 빈 곳을 누르면 선택이 풀린다.
+  if (selectedSticker !== null) {
+    // 잡은 지점과 중심의 거리를 기억해 두면, 가장자리를 잡아도 스티커가 갑자기 튀지 않는다.
+    grab = { x: selectedSticker.x - place.x, y: selectedSticker.y - place.y };
+    // 끌다가 미리보기 밖으로 나가도 계속 신호를 받는다. 없으면 밖에서 손을 뗀 것을 알 수 없다.
+    preview.setPointerCapture(event.pointerId);
+  }
+  showEdit();
+}
+
+function moveSticker(event) {
+  if (grab === null || !event.isPrimary) return;
+  const place = pointerPlace(event);
+  // 0~1을 벗어나지 않게 해서, 스티커가 도화지 밖으로 사라지지 않게 한다.
+  selectedSticker.x = Math.min(Math.max(place.x + grab.x, 0), 1);
+  selectedSticker.y = Math.min(Math.max(place.y + grab.y, 0), 1);
+  showEdit();
+}
+
+function endDrag(event) {
+  if (event.isPrimary) grab = null;
 }
 
 // 버튼과 할 일을 연결한다. 연결만 해 두면, 버튼이 눌릴 때 브라우저가 함수를 불러 준다.
@@ -199,6 +286,17 @@ photoInput.addEventListener("change", () => {
 for (const button of document.querySelectorAll("[data-option]")) {
   button.addEventListener("click", () => setOption(button.dataset.option, button.dataset.value));
 }
+for (const button of document.querySelectorAll("[data-sticker]")) {
+  button.addEventListener("click", () => addSticker(button.dataset.sticker));
+}
+document.getElementById("removeStickerButton").addEventListener("click", removeSticker);
+// 막대를 움직이는 동안 브라우저가 input 신호를 계속 보낸다.
+stickerSize.addEventListener("input", resizeSticker);
+// 포인터 신호는 마우스와 손가락을 똑같이 다룬다. 누름 → 움직임(여러 번) → 뗌 순서로 브라우저가 불러 준다.
+preview.addEventListener("pointerdown", startDrag);
+preview.addEventListener("pointermove", moveSticker);
+preview.addEventListener("pointerup", endDrag);
+preview.addEventListener("pointercancel", endDrag); // 전화가 오는 등 브라우저가 끌기를 끊었을 때
 for (const button of document.querySelectorAll(".backButton")) {
   button.addEventListener("click", goBack);
 }
