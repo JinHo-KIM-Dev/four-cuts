@@ -5,6 +5,7 @@ const work = {
   screen: "start", // 지금 보이는 화면: start, camera, pick, edit, save
   method: null,    // 사진을 넣는 방법: camera(촬영) 또는 album(기존 사진)
   photos: [],      // 가지고 있는 사진 파일들
+  clips: [],       // 촬영할 때 함께 녹화한 영상들. photos와 번호가 같다. 기존 사진이거나 녹화가 안 되면 비어 있다.
   picked: [],      // 고른 순서. photos의 몇 번째 사진인지 적는다. 컴퓨터는 0부터 세므로 [2, 0]은 3번째, 1번째 사진
   columns: "1",    // 배치. 한 줄에 놓을 칸 수: "1"(세로 4칸) 또는 "2"(2×2칸)
   color: "#ffd1dc", // 프레임 색
@@ -19,6 +20,7 @@ const cameraMessage = document.getElementById("cameraMessage");
 const countNumber = document.getElementById("countNumber");
 const shootButton = document.getElementById("shootButton");
 const switchButton = document.getElementById("switchButton");
+const retryButton = document.getElementById("retryButton");
 const cameraAlbumButton = document.getElementById("cameraAlbumButton");
 const photoList = document.getElementById("photoList");
 const photoInput = document.getElementById("photoInput");
@@ -30,6 +32,8 @@ const saveMessage = document.getElementById("saveMessage");
 const photoButton = document.getElementById("photoButton");
 
 let cameraCount = 0; // 카메라를 켜거나 끈 횟수. 늦게 켜진 카메라를 구별하는 데 쓴다.
+let lastCamera = null; // 마지막으로 켜려고 한 카메라. "카메라 다시 켜기"에서 쓴다.
+let isShooting = false; // 6장을 찍는 중인지
 let pictures = []; // 고른 사진 4장을 그릴 수 있게 펼쳐 둔 것. 색을 바꿀 때마다 파일을 다시 열지 않으려고 둔다.
 let wantedPhotos = []; // 가장 최근에 펼쳐 달라고 한 사진 파일들
 let selectedSticker = null; // 지금 고른 스티커. 없으면 null
@@ -50,6 +54,7 @@ function startWith(method) {
   // 방법을 바꾸면 앞 방법으로 넣은 사진은 비운다. 촬영한 사진과 기존 사진이 섞이지 않게 하기 위해서다.
   if (method !== work.method) {
     work.photos = [];
+    work.clips = [];
     work.picked = [];
   }
   work.method = method;
@@ -77,15 +82,18 @@ function shootAgain() {
 
 // 촬영 화면을 열고 카메라를 켠다. which는 어떤 카메라인지 적은 것이다.
 async function startCamera(which) {
-  // 새로 찍을 것이므로 앞에 찍은 사진은 비운다.
+  // 새로 찍을 것이므로 앞에 찍은 사진과 영상은 비운다.
   work.photos = [];
+  work.clips = [];
   work.picked = [];
+  lastCamera = which;
   showScreen("camera");
   turnOffCamera(); // 카메라를 바꿀 때: 휴대폰은 앞뒤 카메라를 동시에 켤 수 없어서 먼저 끈다.
   const myCount = cameraCount;
   shootButton.hidden = false;
   shootButton.disabled = true; // 첫 장면이 나오면 allowShooting이 켠다.
   switchButton.hidden = true;
+  retryButton.hidden = true;
   cameraAlbumButton.hidden = true;
   cameraMessage.textContent = "카메라 사용을 허용해 주세요.";
   try {
@@ -97,6 +105,10 @@ async function startCamera(which) {
     }
     cameraVideo.classList.toggle("mirrored", isMirrored(stream));
     cameraVideo.srcObject = stream;
+    const track = stream.getVideoTracks()[0];
+    // ended: 카메라 선이 빠지는 등 연결이 끊겼다. mute: 전화 등으로 카메라가 잠시 장면을 보내지 않는다.
+    track.addEventListener("ended", () => { if (myCount === cameraCount) interruptCamera(); });
+    track.addEventListener("mute", () => { if (myCount === cameraCount && isShooting) interruptCamera(); });
     const cameras = await listCameras(); // 카메라 수는 권한을 받은 뒤에야 정확히 알 수 있다.
     if (myCount === cameraCount) switchButton.hidden = cameras.length < 2;
   } catch (error) {
@@ -106,6 +118,7 @@ async function startCamera(which) {
 
 function turnOffCamera() {
   cameraCount++;
+  isShooting = false;
   if (cameraVideo.srcObject !== null) closeCamera(cameraVideo.srcObject);
   cameraVideo.srcObject = null;
   countNumber.textContent = "";
@@ -115,38 +128,50 @@ function turnOffCamera() {
 function allowShooting() {
   shootButton.disabled = false;
   cameraMessage.textContent = "촬영 시작을 누르면 " + COUNT_SECONDS + "초씩 세며 " + SHOT_COUNT + "장을 찍어요.";
+  if (chooseClipFormat() === undefined) cameraMessage.textContent += " 이 기기에서는 영상을 만들 수 없어서 사진만 저장돼요.";
 }
 
 function cameraErrorText(error) {
   // 안전하지 않은 주소(http)에서는 브라우저가 카메라 기능 자체를 숨긴다.
   if (!navigator.mediaDevices) return "이 주소에서는 카메라를 쓸 수 없어요. https:// 주소로 열어 주세요.";
-  if (error.name === "NotAllowedError") return "카메라 사용이 막혀 있어요. 브라우저 설정에서 카메라를 허용한 뒤 이전을 눌러 다시 시작해 주세요.";
+  if (error.name === "NotAllowedError") return "카메라 사용이 막혀 있어요. 브라우저 설정에서 카메라를 허용한 뒤 다시 켜 주세요.";
   if (error.name === "NotFoundError") return "카메라를 찾지 못했어요. 카메라가 연결되어 있는지 확인해 주세요.";
   if (error.name === "NotReadableError") return "카메라를 켤 수 없어요. 다른 프로그램이 카메라를 쓰고 있는지 확인해 주세요.";
   return "카메라를 쓸 수 없어요. (" + error.name + ")";
 }
 
-// 이유를 보여 주고, 기존 사진으로 갈 수 있는 버튼을 보여 준다.
+// 이유를 보여 주고, 카메라를 다시 켜거나 기존 사진으로 갈 수 있는 버튼을 보여 준다.
 function showCameraError(text) {
   turnOffCamera();
   cameraMessage.textContent = text;
   shootButton.hidden = true;
   switchButton.hidden = true;
+  retryButton.hidden = false;
   cameraAlbumButton.hidden = false;
+}
+
+// 촬영이 끊겼을 때: 카메라를 끄고 안내한다. 카메라가 꺼지면 shootSix도 스스로 멈춘다.
+function interruptCamera() {
+  showCameraError(isShooting ? "촬영이 중단됐어요. 카메라를 다시 켜고 1번 컷부터 찍어 주세요." : "카메라 연결이 끊겼어요.");
 }
 
 async function startShooting() {
   shootButton.hidden = true; // 찍는 동안에는 또 누르거나 카메라를 바꿀 수 없게 한다.
   switchButton.hidden = true;
+  isShooting = true;
   const myCount = cameraCount;
   try {
-    const photos = await shootSix(cameraVideo, showCount, showShot);
-    if (myCount !== cameraCount) return; // 찍는 도중 "이전"을 눌렀다.
-    if (photos === null) {
-      showCameraError("카메라 연결이 끊겼어요. 이전을 눌러 다시 시작해 주세요.");
+    const result = await shootSix(cameraVideo, showCount, showShot);
+    if (myCount !== cameraCount) return; // 찍는 도중 "이전"을 눌렀거나 촬영이 끊겼다.
+    if (result === null) {
+      interruptCamera();
       return;
     }
-    work.photos = photos;
+    work.photos = result.photos;
+    work.clips = result.clips;
+    pickMessage.textContent = work.clips.length === SHOT_COUNT
+      ? "사진 " + SHOT_COUNT + "장과 영상 " + SHOT_COUNT + "개를 담았어요. 사진을 고르면 같은 컷의 영상도 함께 골라져요."
+      : "사진 " + SHOT_COUNT + "장을 담았어요. 영상은 만들지 못해서 사진만 저장할 수 있어요.";
     showPhotos();
     showScreen("pick");
   } catch (error) {
@@ -422,6 +447,12 @@ document.getElementById("albumButton").addEventListener("click", () => startWith
 cameraAlbumButton.addEventListener("click", () => startWith("album"));
 shootButton.addEventListener("click", startShooting);
 switchButton.addEventListener("click", switchCamera);
+retryButton.addEventListener("click", () => startCamera(lastCamera));
+// 다른 탭으로 옮기거나, 전화를 받거나, 화면이 꺼지면 브라우저가 이 신호를 보낸다.
+// 그동안은 카메라 장면이 멈춰서 같은 그림만 찍히므로, 찍는 중이었다면 멈추고 안내한다.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && isShooting) interruptCamera();
+});
 cameraVideo.addEventListener("loadeddata", allowShooting);
 document.getElementById("pickNextButton").addEventListener("click", openEdit);
 document.getElementById("saveButton").addEventListener("click", startSaving);

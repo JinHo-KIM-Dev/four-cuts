@@ -1,9 +1,12 @@
 // 촬영 기사: 카메라를 켜고 끄고, 10초씩 세며 사진 6장을 찍는다.
+// 사진을 찍을 때마다 그 앞의 10초를 영상으로도 녹화한다.
 
 const SHOT_COUNT = 6;     // 찍을 사진 수
 const COUNT_SECONDS = 10; // 컷마다 세는 시간(초)
 const FLASH_TIME = 700;   // 찍은 뒤 번쩍이는 시간(1000이 1초). 이 시간이 지나면 다음 컷을 센다.
 const SOUND_VOLUME = 0.8; // 촬영음 크기(0~1)
+
+const CLIP_BITS = 2500000; // 영상 1초에 쓰는 용량. 10초에 약 3MB로, 휴대폰에 무리를 주지 않으려는 크기다.
 
 let speaker = null;      // 소리를 내는 장치. prepareSound가 만든다.
 let shutterSound = null; // 틀 준비가 된 촬영음
@@ -74,7 +77,43 @@ function playShutter() {
   player.start();
 }
 
-// 10초씩 세며 6장을 찍어 돌려준다. 도중에 카메라가 꺼지면 null을 돌려준다.
+// 브라우저마다 만들 수 있는 영상 형식이 다르다. 여러 기기에서 잘 열리는 MP4부터 물어본다.
+// 만들 수 있는 형식이 하나도 없으면 undefined를 돌려준다.
+function chooseClipFormat() {
+  if (!window.MediaRecorder) return undefined;
+  const formats = ["video/mp4;codecs=avc1.42E01F", "video/mp4", "video/webm"];
+  return formats.find((format) => MediaRecorder.isTypeSupported(format));
+}
+
+// 카메라 화면의 녹화를 시작하고, 녹화를 끝내는 함수를 돌려준다. 그 함수를 부르면 영상 파일이 나온다.
+// 영상은 사진에 따라오는 기능이다. 녹화가 안 되어도 촬영은 계속되도록 오류 대신 null을 준다.
+function startClip(stream) {
+  const pieces = [];
+  let broken = false;
+  let recorder;
+  let stopped;
+  try {
+    recorder = new MediaRecorder(stream, { mimeType: chooseClipFormat(), videoBitsPerSecond: CLIP_BITS });
+    // 브라우저는 영상을 조각으로 나눠 줄 수 있어서 모아 둔다.
+    recorder.addEventListener("dataavailable", (event) => pieces.push(event.data));
+    recorder.addEventListener("error", () => { broken = true; });
+    // 멈췄다는 신호는 미리 기다려 둔다. 녹화가 스스로 멈춘 뒤에 기다리면 신호를 놓쳐 영원히 기다리게 된다.
+    stopped = new Promise((done) => recorder.addEventListener("stop", done));
+    recorder.start();
+  } catch {
+    return async () => null;
+  }
+
+  return async function finish() {
+    if (recorder.state !== "inactive") recorder.stop();
+    await stopped; // 마지막 조각은 stop()을 부른 뒤 조금 늦게 온다. 기다리지 않으면 끝부분이 빠진다.
+    const clip = new Blob(pieces, { type: recorder.mimeType });
+    return broken || clip.size === 0 ? null : clip;
+  };
+}
+
+// 10초씩 세며 6장을 찍고, 사진(photos)과 영상(clips)을 돌려준다. 같은 컷의 사진과 영상은 번호가 같다.
+// 영상을 하나라도 만들지 못하면 clips는 빈 목록이다. 도중에 카메라가 꺼지면 null을 돌려준다.
 // 아래 두 함수는 app.js가 넘겨준 것이다. 때가 되면 불러서 화면을 바꾸게 한다.
 // showCount(몇 번째 컷, 남은 초)는 1초마다, showShot()은 찍는 순간마다 부른다.
 async function shootSix(video, showCount, showShot) {
@@ -82,8 +121,10 @@ async function shootSix(video, showCount, showShot) {
   const stream = video.srcObject;
   const screenLock = await keepScreenOn();
   const photos = [];
+  const clips = [];
   try {
     for (let shot = 1; shot <= SHOT_COUNT; shot++) {
+      const finishClip = startClip(stream);
       for (let left = COUNT_SECONDS; left > 0; left--) {
         // "이전"을 눌렀거나 카메라 연결이 끊기면 stream이 꺼진다(active가 false). 그러면 더 찍지 않는다.
         if (!stream.active) return null;
@@ -91,13 +132,17 @@ async function shootSix(video, showCount, showShot) {
         await wait(1000);
       }
       if (!stream.active) return null;
-      const photo = await takePhoto(video, isMirrored(stream));
-      photos.push(photo);
+      // 사진 찍기, 녹화 끝내기, 번쩍임을 함께 시작하고 모두 끝나기를 기다린다.
+      const photoMaking = takePhoto(video, isMirrored(stream));
+      const clipMaking = finishClip();
       playShutter();
       showShot();
-      await wait(FLASH_TIME);
+      const [photo, clip] = await Promise.all([photoMaking, clipMaking, wait(FLASH_TIME)]);
+      photos.push(photo);
+      clips.push(clip);
     }
-    return photos;
+    // 네 컷 영상은 4칸이 모두 움직여야 하므로, 하나라도 빠졌으면 영상 없이 사진만 쓴다.
+    return { photos, clips: clips.includes(null) ? [] : clips };
   } finally {
     // 다 찍었든 중간에 멈췄든 마지막에 꼭 실행된다. ?.는 "있을 때만"이라는 뜻이다(지원하지 않는 기기에서는 null).
     screenLock?.release();
